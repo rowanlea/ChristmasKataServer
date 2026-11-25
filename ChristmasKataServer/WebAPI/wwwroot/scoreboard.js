@@ -226,8 +226,12 @@ function tickShow() {
   showFrame++;
 }
 
+let showsRequest = 0;
+
 async function loadShows() {
-  setShows(await getJson('/shows'));
+  const request = ++showsRequest;
+  const list = await getJson('/shows');
+  if (request === showsRequest) setShows(list);
 }
 
 // Data
@@ -237,10 +241,23 @@ function renderBoard(board) {
   renderLadder(board.ladder);
 }
 
+// Counts live tile and leaderboard events, so a fetch that a live event
+// overtook is fetched again rather than drawn over newer state.
+let liveEvents = 0;
+
+async function loadFeedAndBoard(announce) {
+  for (;;) {
+    const seen = liveEvents;
+    const [feed, board] = await Promise.all([getJson('/feed'), getJson('/leaderboard')]);
+    if (seen !== liveEvents) continue;
+    mergeFeed(feed.tiles, announce);
+    renderBoard(board);
+    return;
+  }
+}
+
 async function loadAll(announce) {
-  const [feed, board] = await Promise.all([getJson('/feed'), getJson('/leaderboard'), loadShows()]);
-  mergeFeed(feed.tiles, announce);
-  renderBoard(board);
+  await Promise.all([loadFeedAndBoard(announce), loadShows()]);
 }
 
 let pollTimer = null;
@@ -266,8 +283,14 @@ function listen() {
     connectionEl.hidden = false;
     startPolling();
   };
-  events.addEventListener('tile', (e) => addTile(JSON.parse(e.data)));
-  events.addEventListener('leaderboard', (e) => renderBoard(JSON.parse(e.data)));
+  events.addEventListener('tile', (e) => {
+    liveEvents++;
+    addTile(JSON.parse(e.data));
+  });
+  events.addEventListener('leaderboard', (e) => {
+    liveEvents++;
+    renderBoard(JSON.parse(e.data));
+  });
   events.addEventListener('show', (e) => {
     const show = JSON.parse(e.data);
     if (show.first) queueBanner({ kind: 'show', text: `${show.teamName} has a light show!` });

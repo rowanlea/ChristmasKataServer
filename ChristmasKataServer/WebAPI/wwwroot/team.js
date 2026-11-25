@@ -20,6 +20,8 @@ const KEY_PATTERN = whole(form.dataset.keyPattern);
 const PASS_PERCENT = nextUpEl.dataset.passPercent;
 
 let events = null;
+// Only the newest /progress request may render; an older reply is stale.
+let progressRequest = 0;
 
 function read(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -52,6 +54,7 @@ function setShows(unlocked) {
 }
 
 function showForm(message) {
+  progressRequest++;
   teamName = uniqueKey = null;
   write(NAME_KEY, null);
   write(KEY_KEY, null);
@@ -122,16 +125,20 @@ async function loadProgress() {
     showForm('Team name or key has unexpected characters. Type them again, or copy them from hth.json.');
     return;
   }
-  let response;
+  const request = ++progressRequest;
+  let response, progress;
   try {
     response = await fetch('/progress', {
       headers: { 'X-Team-Name': teamName, 'X-Unique-Key': uniqueKey },
     });
+    if (response.ok) progress = await response.json();
   } catch {
+    if (request !== progressRequest) return;
     signOutEl.hidden = false;
     nextUpEl.textContent = 'Server unreachable. Reload the page to try again.';
     return;
   }
+  if (request !== progressRequest) return;
   if (response.status === 401) {
     showForm('Team name or key not recognised');
     return;
@@ -140,7 +147,7 @@ async function loadProgress() {
     nextUpEl.textContent = `Could not load progress (HTTP ${response.status}). Reload the page to try again.`;
     return;
   }
-  render(await response.json());
+  render(progress);
   listen();
 }
 
