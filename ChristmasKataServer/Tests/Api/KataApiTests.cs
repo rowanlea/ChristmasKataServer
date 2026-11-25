@@ -361,6 +361,21 @@ public class KataApiTests
         Assert.That(second.Headers.ETag, Is.EqualTo(first.Headers.ETag));
     }
 
+    [TestCase("W/{0}")]
+    [TestCase("\"stale\", {0}")]
+    [TestCase("*")]
+    public async Task Leaderboard_If_None_Match_follows_weak_list_and_wildcard_matching(string format)
+    {
+        using var client = _factory.CreateClient();
+        var first = await client.GetAsync("/leaderboard");
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/leaderboard");
+        request.Headers.TryAddWithoutValidation("If-None-Match", string.Format(format, first.Headers.ETag!.Tag));
+        var second = await client.SendAsync(request);
+
+        Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.NotModified));
+    }
+
     [Test]
     public async Task Leaderboard_ETag_changes_after_a_new_score()
     {

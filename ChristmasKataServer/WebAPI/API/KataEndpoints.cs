@@ -1,3 +1,4 @@
+using Microsoft.Net.Http.Headers;
 using Microsoft.AspNetCore.Mvc;
 using WebAPI.Kata.Puzzles;
 using WebAPI.Scoring;
@@ -132,7 +133,8 @@ public static class KataEndpoints
             {
                 var cached = await leaderboard.Current();
                 context.Response.Headers.ETag = cached.ETag;
-                if (context.Request.Headers.IfNoneMatch == cached.ETag)
+                var etag = EntityTagHeaderValue.Parse(cached.ETag);
+                if (context.Request.GetTypedHeaders().IfNoneMatch.Any(tag => tag.Equals(EntityTagHeaderValue.Any) || tag.Compare(etag, useStrongComparison: false)))
                     return Results.StatusCode(StatusCodes.Status304NotModified);
                 return Results.Bytes(cached.Json, "application/json");
             })
