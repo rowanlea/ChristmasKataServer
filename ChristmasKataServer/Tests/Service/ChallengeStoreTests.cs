@@ -48,6 +48,15 @@ public class ChallengeStoreTests
     }
 
     [Test]
+    public void Long_expired_challenge_is_NotFound_even_when_no_one_issues()
+    {
+        var c = Issue("a");
+        _time.Advance(TimeSpan.FromHours(2));
+
+        Assert.That(_store.Take(c.Id, "a").Item1, Is.EqualTo(TakeOutcome.NotFound));
+    }
+
+    [Test]
     public void Take_twice_is_AlreadySubmitted()
     {
         var c = Issue("a");

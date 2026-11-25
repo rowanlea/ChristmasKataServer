@@ -32,11 +32,17 @@ public sealed class ChallengeStore(TimeProvider time)
     {
         lock (_gate)
         {
+            var now = time.GetUtcNow();
             if (!_entries.TryGetValue(id, out var entry) || entry.Challenge.TeamName != team)
                 return (TakeOutcome.NotFound, null);
+            if (entry.Challenge.ExpiresAt + PurgeAfter <= now)
+            {
+                _entries.Remove(id);
+                return (TakeOutcome.NotFound, null);
+            }
             if (entry.Taken)
                 return (TakeOutcome.AlreadySubmitted, null);
-            if (entry.Challenge.ExpiresAt <= time.GetUtcNow())
+            if (entry.Challenge.ExpiresAt <= now)
                 return (TakeOutcome.Expired, null);
 
             _entries[id] = (entry.Challenge, true);
