@@ -59,6 +59,15 @@ For Cosmos, replace `Storage__Provider` with `-e accountEndpoint=... -e accountK
 - [ ] Run the dry run: register a team, get full marks on a puzzle, check it appears on the scoreboard, then restart the server and check nothing replays. Check that "Hide leaderboard" and "Show leaderboard" on the scoreboard hide and bring back the standings.
 - [ ] Empty the container again after the dry run.
 
+## Resetting between events
+
+Organisers reset the server by hand, in this order:
+
+1. In the Azure portal, open the Cosmos account's Data Explorer and delete the `participants` container in database `ChristmasKataServer`. This removes every team, secret, score and light show. Export it first if you want to keep the results.
+2. Restart the container app (Container App, Revisions and replicas, Restart; or `az containerapp revision restart`). The server keeps the feed, the "first" announcements, the cached leaderboard and open challenges in memory, so without a restart the scoreboard still shows the old event. On start it recreates the empty container.
+
+Open scoreboard pages reconnect by themselves after the restart. Teams from the old event must register again, so players need a fresh `hth login <team>`.
+
 ## Behaviour worth knowing
 
 - A challenge lasts 5 minutes and takes one submission. A submission whose PNG is rejected (400 or 413) does not use up the challenge, so the team can retry. After expiry the challenge answers 410 for one hour, then 404.
