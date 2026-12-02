@@ -292,18 +292,26 @@ ol {
 }
 
 .board.standings-hidden .feed-panel {
-  --tile: 27vh;
+  /* Capped by width too, so a 4:3 or 5:4 screen still leaves room for the show. */
+  --tile: min(27vh, 15.5vw);
   flex: none;
 }
 
 .board.standings-hidden .shows {
   flex-direction: column;
   min-width: 0;
+  container-type: inline-size;
 }
 
+/* The tree takes the height left after the show info, but never more than the
+   panel's width, so it stays square and the info stays on screen at any aspect. */
 .board.standings-hidden .show-tree {
-  width: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 100cqw;
+  width: auto;
   height: auto;
+  align-self: center;
 }
 
 /* Right column */
