@@ -70,7 +70,7 @@ Open scoreboard pages reconnect by themselves after the restart. Teams from the 
 
 ## Behaviour worth knowing
 
-- A challenge lasts 5 minutes and takes one submission. A submission whose PNG is rejected (400 or 413) does not use up the challenge, so the team can retry. After expiry the challenge answers 410 for one hour, then 404.
+- A challenge lasts 5 minutes and takes one submission. A submission whose PNG is rejected (400 or 413) does not use up the challenge, so the team can retry. After expiry the challenge answers 410.
 - Rate limits are per team, per 5 minutes: 30 challenge requests, 30 submissions, 10 show uploads. Beyond that the server returns 429.
 - Light shows unlock on full marks on 7.1.
 - Scores stay live for the whole event. Near the end the host presses "Hide leaderboard" on the scoreboard, which hides the standings on that screen only, and presses "Show leaderboard" at prize-giving. `/leaderboard` itself is public and always live; teams are not told about it.

@@ -23,15 +23,17 @@ builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 if (builder.Configuration["Storage:Provider"] == "InMemory")
 {
     builder.Services.AddSingleton<IParticipantRepository, ParticipantRepository>();
+    builder.Services.AddSingleton<InMemoryChallengeStore>();
+    builder.Services.AddSingleton<IChallengeStore>(sp => sp.GetRequiredService<InMemoryChallengeStore>());
 }
 else
 {
     builder.Services.AddSingleton<ICosmosDbClient, CosmosDbClient>();
     builder.Services.AddSingleton<CosmosParticipantRepository>();
     builder.Services.AddSingleton<IParticipantRepository>(sp => sp.GetRequiredService<CosmosParticipantRepository>());
+    builder.Services.AddSingleton<IChallengeStore, InMemoryChallengeStore>();
 }
 
-builder.Services.AddSingleton<ChallengeStore>();
 builder.Services.AddSingleton<IChallengeGenerator, ChallengeGenerator>();
 builder.Services.AddRateLimiter(options =>
 {
