@@ -92,6 +92,6 @@ public class InMemoryRepositoryTests
         Assert.That(score.TeamName, Is.EqualTo("team"));
         Assert.That(score.BestCorrect["1.1"], Is.EqualTo(136));
         Assert.That(score.Show, Is.Null);
-        Assert.That(score.UserSecret, Is.Null);
+        Assert.That(score.UserSecret, Is.Empty);
     }
 }
