@@ -5,8 +5,6 @@ namespace WebAPI.Service;
 
 public sealed record Challenge(Guid Id, string TeamName, string Puzzle, int Size, Tree Answer, DateTimeOffset ExpiresAt);
 
-public enum TakeOutcome { Ok, NotFound, AlreadySubmitted, Expired }
-
 public sealed class ChallengeStore(TimeProvider time)
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
