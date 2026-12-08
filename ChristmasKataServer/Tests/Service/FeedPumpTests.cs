@@ -32,6 +32,8 @@ public class FeedPumpTests
 
         public Task<bool> Claim(string id) => inner.Claim(id);
 
+        public Task Unclaim(string id) => inner.Unclaim(id);
+
         public Task<IReadOnlyList<Tile>> LatestTiles(int count) => inner.LatestTiles(count);
 
         public IAsyncEnumerable<FeedEvent> Listen(CancellationToken cancellationToken)

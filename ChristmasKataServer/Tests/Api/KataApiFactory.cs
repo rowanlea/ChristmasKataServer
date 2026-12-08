@@ -19,6 +19,8 @@ public class KataApiFactory : WebApplicationFactory<Program>
 
     public FailingChallengeStore Challenges => Services.GetRequiredService<FailingChallengeStore>();
 
+    public SlowFeedStore FeedStore => Services.GetRequiredService<SlowFeedStore>();
+
     public SpyRepository Spy => Services.GetRequiredService<SpyRepository>();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -40,6 +42,9 @@ public class KataApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IChallengeStore>();
             services.AddSingleton(sp => new FailingChallengeStore(sp.GetRequiredService<InMemoryChallengeStore>()));
             services.AddSingleton<IChallengeStore>(sp => sp.GetRequiredService<FailingChallengeStore>());
+            services.RemoveAll<IFeedStore>();
+            services.AddSingleton(_ => new SlowFeedStore(new InMemoryFeedStore()));
+            services.AddSingleton<IFeedStore>(sp => sp.GetRequiredService<SlowFeedStore>());
             services.RemoveAll<IChallengeGenerator>();
             services.AddSingleton<IChallengeGenerator>(Generator);
         });
@@ -78,6 +83,25 @@ public sealed class FailingChallengeStore(IChallengeStore inner) : IChallengeSto
         FailComplete
             ? Task.FromException(new InvalidOperationException("audit store unavailable"))
             : inner.Complete(id, team, outcome, submitted, correct);
+}
+
+public sealed class SlowFeedStore(IFeedStore inner) : IFeedStore
+{
+    public TimeSpan AppendDelay { get; set; }
+
+    public async Task Append(FeedEvent feedEvent)
+    {
+        if (AppendDelay > TimeSpan.Zero) await Task.Delay(AppendDelay);
+        await inner.Append(feedEvent);
+    }
+
+    public Task<bool> Claim(string id) => inner.Claim(id);
+
+    public Task Unclaim(string id) => inner.Unclaim(id);
+
+    public Task<IReadOnlyList<Tile>> LatestTiles(int count) => inner.LatestTiles(count);
+
+    public IAsyncEnumerable<FeedEvent> Listen(CancellationToken cancellationToken) => inner.Listen(cancellationToken);
 }
 
 public sealed class SwitchableGenerator : IChallengeGenerator

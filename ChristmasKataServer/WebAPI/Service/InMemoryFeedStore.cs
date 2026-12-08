@@ -24,6 +24,12 @@ public sealed class InMemoryFeedStore : IFeedStore
         lock (_gate) return Task.FromResult(_claims.Add(id));
     }
 
+    public Task Unclaim(string id)
+    {
+        lock (_gate) _claims.Remove(id);
+        return Task.CompletedTask;
+    }
+
     public Task<IReadOnlyList<Tile>> LatestTiles(int count)
     {
         lock (_gate)

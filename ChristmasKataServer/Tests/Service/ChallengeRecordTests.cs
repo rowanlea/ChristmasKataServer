@@ -54,6 +54,28 @@ public class ChallengeRecordTests
     }
 
     [Test]
+    public void Take_again_with_the_same_token_is_Ok_and_records_nothing()
+    {
+        var r = Issue();
+
+        Assert.That(r.Take(Now, "abc"), Is.EqualTo(TakeOutcome.Ok));
+        Assert.That(r.Take(Now.AddSeconds(1), "abc"), Is.EqualTo(TakeOutcome.Ok));
+        Assert.That(r.Take(Now.AddSeconds(2), "other"), Is.EqualTo(TakeOutcome.AlreadySubmitted));
+        Assert.That(r.Attempts.Select(a => a.Outcome), Is.EqualTo(new[] { "duplicate" }));
+    }
+
+    [Test]
+    public void A_failed_attempt_forgets_the_take_token()
+    {
+        var r = Issue();
+        r.Take(Now, "abc");
+        r.Complete(Now, AttemptOutcome.InvalidImage);
+        r.Take(Now, "next");
+
+        Assert.That(r.Take(Now, "abc"), Is.EqualTo(TakeOutcome.AlreadySubmitted));
+    }
+
+    [Test]
     public void Take_at_expiry_records_expired_and_leaves_the_challenge_untaken()
     {
         var r = Issue();
@@ -118,7 +140,7 @@ public class ChallengeRecordTests
         Assert.That(json.Properties().Select(p => p.Name), Is.EquivalentTo(new[]
         {
             "id", "teamName", "puzzle", "size", "script", "expected",
-            "issuedAt", "expiresAt", "taken", "attempts", "_etag",
+            "issuedAt", "expiresAt", "taken", "takeToken", "attempts", "_etag",
         }));
         Assert.That(((JObject)json["attempts"]![0]!).Properties().Select(p => p.Name),
             Is.EquivalentTo(new[] { "at", "outcome", "secondsAfterIssue", "submitted", "correct", "bulbCount", "points" }));

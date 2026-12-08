@@ -70,7 +70,7 @@ Open scoreboard pages reconnect by themselves after the restart. Teams from the 
 
 ## Running more than one instance
 
-Nothing a player or the big screen sees is held in one instance's memory. Scores, challenges, scoreboard tiles and "first" announcements are in Cosmos, and each instance reads new feed events from Cosmos about once a second, so a tile can reach a scoreboard up to 2 seconds after the submission. A deploy mid-event loses nothing.
+Nothing a player or the big screen sees is held in one instance's memory. Scores, challenges, scoreboard tiles and "first" announcements are in Cosmos, and each instance reads new feed events from Cosmos about once a second, so a tile can reach a scoreboard up to 2 seconds after the submission. A deploy mid-event loses no scores, challenges, tiles or firsts. Open scoreboards reconnect by themselves, and a request in flight on the old instance may fail and need a rerun.
 
 To run two instances:
 
@@ -82,33 +82,48 @@ Rate limits are counted per instance, so with two instances a team can get up to
 
 ## Auditing an event
 
-Each document in the `challenges` container is one issued challenge: the script sent to the team, the expected answer, and every submission attempt with its time, outcome and the answer submitted. `secondsAfterIssue` is the time from fetch to submission. Attempt outcomes are `scored`, `expired`, `duplicate`, `invalid-image` and `error` (the score could not be saved).
+Each document in the `challenges` container is one issued challenge: the script sent to the team, the expected answer, and every submission attempt with its time, outcome and the answer submitted. `secondsAfterIssue` is the time from fetch to submission. Attempt outcomes are `scored`, `expired`, `duplicate`, `invalid-image` and `error`. An `error` attempt means the score could not be saved; the challenge was then freed, so the team could submit to it again.
 
 These are not recorded: fetches refused with 403 or 429, uploads over 1 MiB, and submissions to an unknown challenge or another team's.
 
-Run these in the Data Explorer against `challenges`:
+Run these in the Data Explorer against `challenges`, one at a time.
+
+Every attempt, with timing:
 
 ```sql
--- Every attempt, with timing
 SELECT c.teamName, c.puzzle, c.issuedAt, a.at, a.secondsAfterIssue, a.outcome, a.correct, a.bulbCount, a.points
 FROM c JOIN a IN c.attempts
+```
 
--- Attempts that did not get full marks
+Attempts that did not get full marks:
+
+```sql
 SELECT c.teamName, c.puzzle, a.at, a.outcome, a.correct, a.bulbCount
 FROM c JOIN a IN c.attempts
 WHERE a.outcome != "scored" OR a.correct < a.bulbCount
+```
 
--- Challenges fetched and never submitted (the team's program failed or timed out)
+Challenges fetched and never submitted (the team's program failed or timed out):
+
+```sql
 SELECT c.teamName, c.puzzle, c.issuedAt FROM c WHERE ARRAY_LENGTH(c.attempts) = 0
+```
 
--- One team's history on one puzzle, with the script and both answers
+One team's history on one puzzle, with the script and both answers:
+
+```sql
 SELECT c.issuedAt, c.script, c.expected, c.attempts
 FROM c WHERE c.teamName = "team-07" AND c.puzzle = "2.2"
+```
 
--- Taken but never scored (the server stopped mid-submission)
+Taken but never scored:
+
+```sql
 SELECT c.id, c.teamName, c.puzzle FROM c
 WHERE c.taken AND NOT EXISTS (SELECT VALUE a FROM a IN c.attempts WHERE a.outcome = "scored")
 ```
+
+A row from the last query means one of two things: the server stopped part-way through a submission, or the score was saved and the audit write then failed. Check the team's best score in `participants` to tell them apart.
 
 ## Behaviour worth knowing
 

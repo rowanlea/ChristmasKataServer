@@ -29,6 +29,18 @@ public class InMemoryFeedStoreTests
     }
 
     [Test]
+    public async Task Unclaim_lets_the_id_be_claimed_again()
+    {
+        var store = new InMemoryFeedStore();
+        await store.Claim("first-puzzle-1.1");
+
+        await store.Unclaim("first-puzzle-1.1");
+        await store.Unclaim("never-claimed");
+
+        Assert.That(await store.Claim("first-puzzle-1.1"), Is.True);
+    }
+
+    [Test]
     public async Task Concurrent_claims_have_one_winner()
     {
         var store = new InMemoryFeedStore();

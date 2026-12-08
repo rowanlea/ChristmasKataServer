@@ -21,8 +21,10 @@ public sealed class CosmosChallengeStore(ICosmosDbClient client, TimeProvider ti
 
     public async Task<(TakeOutcome Outcome, ChallengeRecord? Challenge)> Take(Guid id, string team)
     {
+        var token = Guid.NewGuid().ToString("N");
         var outcome = TakeOutcome.NotFound;
-        var record = await ReadModifyReplace(id, team, r => outcome = r.Take(time.GetUtcNow()));
+        var record = await ReadModifyReplace(id, team, r => outcome = r.Take(time.GetUtcNow(), token));
+        if (record is null) return (TakeOutcome.NotFound, null);
         return (outcome, outcome == TakeOutcome.Ok ? record : null);
     }
 
@@ -31,7 +33,7 @@ public sealed class CosmosChallengeStore(ICosmosDbClient client, TimeProvider ti
 
     private async Task<ChallengeRecord?> ReadModifyReplace(Guid id, string team, Action<ChallengeRecord> modify)
     {
-        const int attempts = 5;
+        const int attempts = 10;
         var key = new PartitionKey(team);
         for (var attempt = 1; ; attempt++)
         {
@@ -55,6 +57,8 @@ public sealed class CosmosChallengeStore(ICosmosDbClient client, TimeProvider ti
             }
             catch (CosmosException e) when (e.StatusCode == HttpStatusCode.PreconditionFailed && attempt < attempts)
             {
+                // Spread simultaneous writers out, so a burst on one challenge settles.
+                await Task.Delay(Random.Shared.Next(10, 60));
             }
         }
     }

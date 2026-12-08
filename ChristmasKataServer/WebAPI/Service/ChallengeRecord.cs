@@ -44,6 +44,9 @@ public sealed class ChallengeRecord
 
     public bool Taken { get; set; }
 
+    // Names the request that took the challenge, so its own retried write is not a duplicate.
+    public string? TakeToken { get; set; }
+
     public List<Attempt> Attempts { get; set; } = new();
 
     [JsonProperty("_etag")]
@@ -61,10 +64,11 @@ public sealed class ChallengeRecord
         ExpiresAt = now + Lifetime,
     };
 
-    public TakeOutcome Take(DateTimeOffset now)
+    public TakeOutcome Take(DateTimeOffset now, string? token = null)
     {
         if (Taken)
         {
+            if (token is not null && TakeToken == token) return TakeOutcome.Ok;
             Append(now, AttemptOutcome.Duplicate, null, null);
             return TakeOutcome.AlreadySubmitted;
         }
@@ -74,6 +78,7 @@ public sealed class ChallengeRecord
             return TakeOutcome.Expired;
         }
         Taken = true;
+        TakeToken = token;
         return TakeOutcome.Ok;
     }
 
@@ -81,6 +86,7 @@ public sealed class ChallengeRecord
     {
         Append(now, outcome, submitted, correct);
         Taken = outcome == AttemptOutcome.Scored;
+        if (!Taken) TakeToken = null;
     }
 
     private void Append(DateTimeOffset now, string outcome, string? submitted, int? correct)

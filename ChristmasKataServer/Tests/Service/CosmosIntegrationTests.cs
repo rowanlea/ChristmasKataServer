@@ -138,10 +138,10 @@ public class CosmosIntegrationTests
         var issued = await Issue("team-e");
         var id = Guid.Parse(issued.Id);
 
-        var outcomes = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => _challenges.Take(id, "team-e")));
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => _challenges.Take(id, "team-e")));
 
         Assert.That(outcomes.Count(o => o.Outcome == TakeOutcome.Ok), Is.EqualTo(1));
-        Assert.That(outcomes.Count(o => o.Outcome == TakeOutcome.AlreadySubmitted), Is.EqualTo(3));
+        Assert.That(outcomes.Count(o => o.Outcome == TakeOutcome.AlreadySubmitted), Is.EqualTo(11));
     }
 
     [Test]
@@ -185,6 +185,50 @@ public class CosmosIntegrationTests
     }
 
     [Test]
+    public async Task Unclaim_lets_the_id_be_claimed_again()
+    {
+        var id = "first-puzzle-" + Guid.NewGuid().ToString("N");
+        await _feed.Claim(id);
+
+        await _feed.Unclaim(id);
+        await _feed.Unclaim("never-claimed-" + Guid.NewGuid().ToString("N"));
+
+        Assert.That(await _feed.Claim(id), Is.True);
+    }
+
+    [Test]
+    public async Task Tile_without_a_banner_round_trips_and_is_stored_in_camel_case()
+    {
+        var tile = new Tile("plain-" + Guid.NewGuid().ToString("N")[..6], "1.1", 5, 136, 16, "RGBWK", null) { Id = "abc" };
+        await _feed.Append(new TileAdded(tile));
+
+        var latest = await _feed.LatestTiles(1);
+        using var iterator = _client.Feed.GetItemQueryIterator<JObject>(
+            new QueryDefinition("SELECT * FROM c WHERE c.teamName = @team").WithParameter("@team", tile.TeamName));
+        var raw = (await iterator.ReadNextAsync()).Single();
+
+        Assert.That(latest.Single(), Is.EqualTo(tile));
+        Assert.That(((JObject)raw["tile"]!).Properties().Select(p => p.Name),
+            Is.EquivalentTo(new[] { "teamName", "puzzle", "correct", "bulbCount", "size", "states", "banner", "id" }));
+    }
+
+    [Test]
+    public async Task Listener_skips_a_document_it_cannot_read()
+    {
+        using var stop = new CancellationTokenSource();
+        var events = Take(_feed.Listen(stop.Token), 1);
+        await Task.Delay(TimeSpan.FromSeconds(3));
+
+        await _client.Feed.CreateItemAsync(
+            JObject.Parse("{\"id\":\"" + Guid.NewGuid() + "\",\"pk\":\"event\",\"kind\":\"tile\",\"tile\":\"not a tile\"}"),
+            new PartitionKey("event"));
+        await _feed.Append(new ShowAdded("after-bad", true));
+
+        Assert.That(await events, Is.EqualTo(new FeedEvent[] { new ShowAdded("after-bad", true) }));
+        stop.Cancel();
+    }
+
+    [Test]
     public async Task Latest_tiles_are_newest_first_and_round_trip()
     {
         for (var i = 0; i < 10; i++)
@@ -214,8 +258,8 @@ public class CosmosIntegrationTests
         await _feed.Append(new TeamsChanged());
 
         var expected = new FeedEvent[] { new TileAdded(T("live")), new ShowAdded("live", true), new TeamsChanged() };
-        Assert.That(await one, Is.EquivalentTo(expected));
-        Assert.That(await two, Is.EquivalentTo(expected));
+        Assert.That(await one, Is.EqualTo(expected));
+        Assert.That(await two, Is.EqualTo(expected));
         stop.Cancel();
     }
 }

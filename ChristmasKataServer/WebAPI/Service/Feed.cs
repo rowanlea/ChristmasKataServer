@@ -1,10 +1,14 @@
 using System.Threading.Channels;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
 using WebAPI.Kata.Puzzles;
 
 namespace WebAPI.Service;
 
+[JsonObject(NamingStrategyType = typeof(CamelCaseNamingStrategy))]
 public sealed record Banner(string Kind, string Text);
 
+[JsonObject(NamingStrategyType = typeof(CamelCaseNamingStrategy))]
 public sealed record Tile(string TeamName, string Puzzle, int Correct, int BulbCount, int Size, string States, Banner? Banner)
 {
     // Lets a scoreboard tell a tile it fetched from the same tile arriving live.
@@ -73,20 +77,23 @@ public sealed class Feed(IFeedStore store, ILogger<Feed> logger)
     public async Task<Tile> Publish(Participant participant, Puzzle p, int correct, string sampledStates)
     {
         Banner? banner = null;
+        var won = new List<string>();
         try
         {
-            if (correct == BulbCount(p)) banner = await DecideBanner(participant, p);
+            if (correct == BulbCount(p)) banner = await DecideBanner(participant, p, won);
         }
         catch (Exception e)
         {
             logger.LogError(e, "Could not decide the banner for {Team} on {Puzzle}", participant.TeamName, p.Id);
+            await GiveBack(won);
         }
 
         var tile = new Tile(participant.TeamName, p.Id, correct, BulbCount(p), p.Size, sampledStates, banner)
         {
             Id = Guid.NewGuid().ToString("N"),
         };
-        await Append(new TileAdded(tile));
+        // A first that nobody saw announced goes back, so the next team to earn it gets the banner.
+        if (!await Append(new TileAdded(tile))) await GiveBack(won);
         return tile;
     }
 
@@ -106,6 +113,9 @@ public sealed class Feed(IFeedStore store, ILogger<Feed> logger)
                     break;
                 case ShowAdded:
                     Broadcast(feedEvent);
+                    break;
+                case TeamsChanged:
+                    Broadcast(new LeaderboardChanged());
                     break;
             }
         }
@@ -130,11 +140,13 @@ public sealed class Feed(IFeedStore store, ILogger<Feed> logger)
         return channel.Reader;
     }
 
-    private async Task<Banner?> DecideBanner(Participant participant, Puzzle p)
+    private async Task<Banner?> DecideBanner(Participant participant, Puzzle p, List<string> won)
     {
         var team = participant.TeamName;
         var firstOnPuzzle = await store.Claim(PuzzleClaim(p));
+        if (firstOnPuzzle) won.Add(PuzzleClaim(p));
         var firstOfRound = RoundDone(participant, p.Round) && await store.Claim(RoundClaim(p.Round));
+        if (firstOfRound) won.Add(RoundClaim(p.Round));
 
         if (p.Id == SecretSantaId) return new Banner("secret-santa", $"{team} found Santa!");
         if (firstOfRound) return new Banner("first-round-finish", $"{team} first to finish round {p.Round}");
@@ -142,15 +154,32 @@ public sealed class Feed(IFeedStore store, ILogger<Feed> logger)
         return null;
     }
 
-    private async Task Append(FeedEvent feedEvent)
+    private async Task<bool> Append(FeedEvent feedEvent)
     {
         try
         {
             await store.Append(feedEvent);
+            return true;
         }
         catch (Exception e)
         {
             logger.LogError(e, "Could not write {Event} to the feed", feedEvent.GetType().Name);
+            return false;
+        }
+    }
+
+    private async Task GiveBack(List<string> claims)
+    {
+        foreach (var claim in claims)
+        {
+            try
+            {
+                await store.Unclaim(claim);
+            }
+            catch (Exception e)
+            {
+                logger.LogError(e, "Could not give back {Claim}", claim);
+            }
         }
     }
 

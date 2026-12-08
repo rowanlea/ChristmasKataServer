@@ -393,6 +393,21 @@ public class KataApiTests
     }
 
     [Test]
+    public async Task Submit_answers_promptly_when_the_feed_is_slow()
+    {
+        KnownAnswerIsTree16Cycle();
+        var challenge = await Issue(_team, "1.1");
+        _factory.FeedStore.AppendDelay = TimeSpan.FromSeconds(60);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var response = await Submit(_team, challenge, Fixture("tree-16-cycle.png"));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(clock.Elapsed, Is.LessThan(TimeSpan.FromSeconds(15)));
+        Assert.That(await BestFor("team-07", "1.1"), Is.EqualTo(136));
+    }
+
+    [Test]
     public async Task Leaderboard_sums_best_points_per_puzzle()
     {
         using var other = await _factory.RegisterTeam("team-08");

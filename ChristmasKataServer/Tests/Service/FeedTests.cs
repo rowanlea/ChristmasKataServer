@@ -236,16 +236,41 @@ public class FeedTests
     }
 
     [Test]
-    public async Task Teams_changed_reaches_no_subscriber()
+    public async Task Teams_changed_tells_subscribers_the_leaderboard_changed()
     {
         var feed = NewFeed();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var reader = feed.Subscribe(cts.Token);
 
         await feed.PublishTeamsChanged();
-        await feed.PublishShow("alpha", false);
 
-        Assert.That(await reader.ReadAsync(cts.Token), Is.EqualTo(new ShowAdded("alpha", false)));
+        Assert.That(await reader.ReadAsync(cts.Token), Is.EqualTo(new LeaderboardChanged()));
+    }
+
+    [Test]
+    public async Task A_first_is_not_spent_when_its_tile_cannot_be_written()
+    {
+        var store = new LossyFeedStore(_store) { FailAppends = 1 };
+        var feed = new Feed(store, NullLogger<Feed>.Instance);
+
+        await Solve(feed, "alpha", "1.1");
+        var second = await Solve(feed, "beta", "1.1");
+
+        Assert.That(second.Banner, Is.EqualTo(new Banner("first-full-marks", "beta first to solve 1.1 Paint by Numbers")));
+    }
+
+    [Test]
+    public async Task A_first_is_not_spent_when_the_round_claim_fails()
+    {
+        var store = new LossyFeedStore(_store) { FailClaimsContaining = "first-round" };
+        var feed = new Feed(store, NullLogger<Feed>.Instance);
+        var ids = Round1();
+        foreach (var id in ids[..^1]) await Score(feed, "alpha", id, Full(id));
+
+        await Solve(feed, "alpha", ids[^1]);
+        store.FailClaimsContaining = null;
+
+        Assert.That(await _store.Claim($"first-puzzle-{ids[^1]}"), Is.True);
     }
 
     [Test]
@@ -299,8 +324,31 @@ public class FeedTests
         await reader.Completion.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
+    private sealed class LossyFeedStore(IFeedStore inner) : IFeedStore
+    {
+        public int FailAppends { get; set; }
+
+        public string? FailClaimsContaining { get; set; }
+
+        public Task Append(FeedEvent feedEvent) =>
+            FailAppends-- > 0 ? Task.FromException(new InvalidOperationException("lost")) : inner.Append(feedEvent);
+
+        public Task<bool> Claim(string id) =>
+            FailClaimsContaining is { } part && id.Contains(part)
+                ? Task.FromException<bool>(new InvalidOperationException("lost"))
+                : inner.Claim(id);
+
+        public Task Unclaim(string id) => inner.Unclaim(id);
+
+        public Task<IReadOnlyList<Tile>> LatestTiles(int count) => inner.LatestTiles(count);
+
+        public IAsyncEnumerable<FeedEvent> Listen(CancellationToken cancellationToken) => inner.Listen(cancellationToken);
+    }
+
     private sealed class BrokenFeedStore : IFeedStore
     {
+        public Task Unclaim(string id) => Task.FromException(new InvalidOperationException("down"));
+
         public Task Append(FeedEvent feedEvent) => Task.FromException(new InvalidOperationException("down"));
 
         public Task<bool> Claim(string id) => Task.FromException<bool>(new InvalidOperationException("down"));

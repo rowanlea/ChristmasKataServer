@@ -2,6 +2,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using Microsoft.Azure.Cosmos;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 using WebAPI.Database;
 
@@ -79,6 +80,17 @@ public sealed class CosmosFeedStore(ICosmosDbClient client, TimeProvider time, I
         }
     }
 
+    public async Task Unclaim(string id)
+    {
+        try
+        {
+            await _container.DeleteItemAsync<Document>(id, new PartitionKey(Claims));
+        }
+        catch (CosmosException e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+        }
+    }
+
     public async Task<IReadOnlyList<Tile>> LatestTiles(int count)
     {
         var query = new QueryDefinition(
@@ -102,16 +114,17 @@ public sealed class CosmosFeedStore(ICosmosDbClient client, TimeProvider time, I
     public IAsyncEnumerable<FeedEvent> Listen(CancellationToken cancellationToken) =>
         Read(ChangeFeed(ChangeFeedStartFrom.Now()), cancellationToken);
 
-    private FeedIterator<Document> ChangeFeed(ChangeFeedStartFrom from) =>
-        _container.GetChangeFeedIterator<Document>(from, ChangeFeedMode.LatestVersion);
+    // Read as raw JSON, so one document that does not fit cannot stop every later event.
+    private FeedIterator<JObject> ChangeFeed(ChangeFeedStartFrom from) =>
+        _container.GetChangeFeedIterator<JObject>(from, ChangeFeedMode.LatestVersion);
 
     private async IAsyncEnumerable<FeedEvent> Read(
-        FeedIterator<Document> iterator, [EnumeratorCancellation] CancellationToken cancellationToken)
+        FeedIterator<JObject> iterator, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         string? continuation = null;
         while (!cancellationToken.IsCancellationRequested)
         {
-            FeedResponse<Document>? page = null;
+            FeedResponse<JObject>? page = null;
             try
             {
                 page = await iterator.ReadNextAsync(cancellationToken);
@@ -142,6 +155,19 @@ public sealed class CosmosFeedStore(ICosmosDbClient client, TimeProvider time, I
             {
                 if (ToEvent(document) is { } feedEvent) yield return feedEvent;
             }
+        }
+    }
+
+    private FeedEvent? ToEvent(JObject raw)
+    {
+        try
+        {
+            return ToEvent(raw.ToObject<Document>()!);
+        }
+        catch (JsonException e)
+        {
+            logger.LogError(e, "Skipped feed document {Id}: it could not be read", raw.Value<string>("id"));
+            return null;
         }
     }
 

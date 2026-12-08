@@ -29,6 +29,9 @@ public static class KataEndpoints
 {
     public const int MaxPngBytes = 1024 * 1024;
 
+    // The score is already saved, so a slow feed must not hold the team's answer.
+    private static readonly TimeSpan FeedWait = TimeSpan.FromSeconds(2);
+
     public static void MapKataEndpoints(this WebApplication app)
     {
         app.MapPost("/puzzles/{puzzle}/challenges", async (
@@ -129,7 +132,14 @@ public static class KataEndpoints
                 }
                 await Record(AttemptOutcome.Scored, sampled, correct);
                 leaderboard.Invalidate();
-                await feed.Publish(scored, puzzle, correct, sampled);
+                try
+                {
+                    await feed.Publish(scored, puzzle, correct, sampled).WaitAsync(FeedWait);
+                }
+                catch (TimeoutException)
+                {
+                    logger.LogWarning("Feed still writing the tile for {Team} on {Puzzle}; answered without waiting", team, puzzle.Id);
+                }
 
                 return Results.Ok(new
                 {
