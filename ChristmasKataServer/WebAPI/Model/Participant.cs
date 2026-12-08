@@ -11,12 +11,12 @@ public sealed record ScoreUpdate(int BestPoints, Puzzle? Unlocked);
 public record Participant
 {
     [JsonProperty(PropertyName = "id")]
-    public string Id { get; set; }
+    public string Id { get; set; } = "";
 
     [JsonProperty(PropertyName = "teamName")]
-    public string TeamName { get; set; }
+    public string TeamName { get; set; } = "";
 
-    public string UserSecret { get; set; }
+    public string UserSecret { get; set; } = "";
 
     public Dictionary<string, int> BestCorrect { get; set; } = new();
 
