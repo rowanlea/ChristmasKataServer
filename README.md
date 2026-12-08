@@ -33,7 +33,7 @@ Any key can be set in `appsettings*.json`, user secrets, or an environment varia
 
 Never commit a real Cosmos key.
 
-Cosmos data lives in database `ChristmasKataServer`, container `participants`. The server creates them if missing.
+Cosmos data lives in database `ChristmasKataServer`, in containers `participants` and `challenges`. The server creates them if missing.
 
 ## Docker
 
@@ -50,23 +50,53 @@ For Cosmos, replace `Storage__Provider` with `-e accountEndpoint=... -e accountK
 
 ## Pre-event checklist
 
-- [ ] Empty the Cosmos `participants` container (database `ChristmasKataServer`), so dry-run teams and scores are gone. The server seeds its "first" banners from persisted scores at startup, so stale data would show up as old firsts.
+- [ ] Empty the Cosmos `participants` and `challenges` containers (database `ChristmasKataServer`), so dry-run teams, scores and audit records are gone. The server seeds its "first" banners from persisted scores at startup, so stale data would show up as old firsts.
 - [ ] Re-copy the harness art after any change to the pixel-art pass:
   - `christmas-2025/internal/viewer/static/tree.js` to `ChristmasKataServer/WebAPI/wwwroot/tree.js`
   - everything in `christmas-2025/internal/art/assets/` to `ChristmasKataServer/WebAPI/wwwroot/art/`
 
   The two are byte-identical at the time of writing. Check with `diff` before the event.
 - [ ] Run the dry run: register a team, get full marks on a puzzle, check it appears on the scoreboard, then restart the server and check nothing replays. Check that "Hide leaderboard" and "Show leaderboard" on the scoreboard hide and bring back the standings.
-- [ ] Empty the container again after the dry run.
+- [ ] Empty both containers again after the dry run.
 
 ## Resetting between events
 
 Organisers reset the server by hand, in this order:
 
-1. In the Azure portal, open the Cosmos account's Data Explorer and delete the `participants` container in database `ChristmasKataServer`. This removes every team, secret, score and light show. Export it first if you want to keep the results.
-2. Restart the container app (Container App, Revisions and replicas, Restart; or `az containerapp revision restart`). The server keeps the feed, the "first" announcements, the cached leaderboard and open challenges in memory, so without a restart the scoreboard still shows the old event. On start it recreates the empty container.
+1. In the Azure portal, open the Cosmos account's Data Explorer and delete the `participants` and `challenges` containers in database `ChristmasKataServer`. This removes every team, secret, score and light show, and the audit record of every challenge and submission. Export them first if you want to keep the results.
+2. Restart the container app (Container App, Revisions and replicas, Restart; or `az containerapp revision restart`). The server keeps the feed, the "first" announcements and the cached leaderboard in memory, so without a restart the scoreboard still shows the old event. On start it recreates the empty containers.
 
 Open scoreboard pages reconnect by themselves after the restart. Teams from the old event must register again, so players need a fresh `hth login <team>`.
+
+## Auditing an event
+
+Each document in the `challenges` container is one issued challenge: the script sent to the team, the expected answer, and every submission attempt with its time, outcome and the answer submitted. `secondsAfterIssue` is the time from fetch to submission. Attempt outcomes are `scored`, `expired`, `duplicate`, `invalid-image` and `error` (the score could not be saved).
+
+These are not recorded: fetches refused with 403 or 429, uploads over 1 MiB, and submissions to an unknown challenge or another team's.
+
+Run these in the Data Explorer against `challenges`:
+
+```sql
+-- Every attempt, with timing
+SELECT c.teamName, c.puzzle, c.issuedAt, a.at, a.secondsAfterIssue, a.outcome, a.correct, a.bulbCount, a.points
+FROM c JOIN a IN c.attempts
+
+-- Attempts that did not get full marks
+SELECT c.teamName, c.puzzle, a.at, a.outcome, a.correct, a.bulbCount
+FROM c JOIN a IN c.attempts
+WHERE a.outcome != "scored" OR a.correct < a.bulbCount
+
+-- Challenges fetched and never submitted (the team's program failed or timed out)
+SELECT c.teamName, c.puzzle, c.issuedAt FROM c WHERE ARRAY_LENGTH(c.attempts) = 0
+
+-- One team's history on one puzzle, with the script and both answers
+SELECT c.issuedAt, c.script, c.expected, c.attempts
+FROM c WHERE c.teamName = "team-07" AND c.puzzle = "2.2"
+
+-- Taken but never scored (the server stopped mid-submission)
+SELECT c.id, c.teamName, c.puzzle FROM c
+WHERE c.taken AND NOT EXISTS (SELECT VALUE a FROM a IN c.attempts WHERE a.outcome = "scored")
+```
 
 ## Behaviour worth knowing
 

@@ -31,7 +31,8 @@ else
     builder.Services.AddSingleton<ICosmosDbClient, CosmosDbClient>();
     builder.Services.AddSingleton<CosmosParticipantRepository>();
     builder.Services.AddSingleton<IParticipantRepository>(sp => sp.GetRequiredService<CosmosParticipantRepository>());
-    builder.Services.AddSingleton<IChallengeStore, InMemoryChallengeStore>();
+    builder.Services.AddSingleton<CosmosChallengeStore>();
+    builder.Services.AddSingleton<IChallengeStore>(sp => sp.GetRequiredService<CosmosChallengeStore>());
 }
 
 builder.Services.AddSingleton<IChallengeGenerator, ChallengeGenerator>();
@@ -55,6 +56,7 @@ var app = builder.Build();
 if (app.Services.GetService<CosmosParticipantRepository>() is { } cosmosRepository)
 {
     await cosmosRepository.EnsureCreated();
+    await app.Services.GetRequiredService<CosmosChallengeStore>().EnsureCreated();
 }
 
 await app.Services.GetRequiredService<Feed>().InitialiseAsync(app.Services.GetRequiredService<IParticipantRepository>());
