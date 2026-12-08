@@ -116,7 +116,7 @@ public sealed class CosmosFeedStore(ICosmosDbClient client, TimeProvider time, I
             {
                 page = await iterator.ReadNextAsync(cancellationToken);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogError(e, "Could not read the feed; retrying");
             }

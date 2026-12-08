@@ -110,7 +110,7 @@ function fitLadder() {
 
 // Feed
 
-const tileKey = (t) => JSON.stringify([t.teamName, t.puzzle, t.correct, t.states, t.banner]);
+const tileKey = (t) => t.id ?? JSON.stringify([t.teamName, t.puzzle, t.correct, t.states, t.banner]);
 let shownTiles = [];
 
 function tileEl(tile, isNew) {
@@ -128,6 +128,8 @@ function tileEl(tile, isNew) {
 }
 
 function addTile(tile) {
+  // A tile can arrive live after a fetch has already drawn it.
+  if (tile.id && shownTiles.some((shown) => shown.id === tile.id)) return;
   const first = feedEl.firstElementChild;
   feedEl.prepend(tileEl(tile, true));
   shownTiles = [tile, ...shownTiles].slice(0, MAX_TILES);
@@ -137,8 +139,7 @@ function addTile(tile) {
   if (tile.banner) queueBanner({ ...tile.banner, tile });
 }
 
-// Tiles have no id, so a fetched feed counts a tile as new when nothing on
-// screen has the same content.
+// A fetched feed counts a tile as new when nothing on screen has its id.
 function mergeFeed(tiles, announce) {
   tiles = tiles.slice(0, MAX_TILES);
   const keys = tiles.map(tileKey);

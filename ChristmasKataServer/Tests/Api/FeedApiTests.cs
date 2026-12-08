@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Tests.Api;
 
@@ -69,6 +70,44 @@ public class FeedApiTests
 
         var events = await ReadEvents(reader, "tile");
         Assert.That(JsonDocument.Parse(events["tile"]).RootElement.GetProperty("teamName").GetString(), Is.EqualTo("team-07"));
+    }
+
+    [Test]
+    public async Task Live_tile_and_fetched_tile_carry_the_same_id_so_the_page_can_tell_them_apart()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/feed/events", HttpCompletionOption.ResponseHeadersRead);
+        await using var stream = await response.Content.ReadAsStreamAsync();
+        using var reader = new StreamReader(stream);
+
+        await SubmitPerfect();
+
+        var live = JsonDocument.Parse((await ReadEvents(reader, "tile"))["tile"]).RootElement.GetProperty("id").GetString();
+        var fetched = JsonDocument.Parse(await client.GetStringAsync("/feed")).RootElement
+            .GetProperty("tiles")[0].GetProperty("id").GetString();
+        Assert.That(live, Is.Not.Null.And.Not.Empty);
+        Assert.That(fetched, Is.EqualTo(live));
+    }
+
+    [Test]
+    public async Task Events_from_another_instance_refresh_this_instances_leaderboard()
+    {
+        using var client = _factory.CreateClient();
+        var before = JsonDocument.Parse(await client.GetStringAsync("/leaderboard")).RootElement;
+        Assert.That(before.GetProperty("teams").GetArrayLength(), Is.EqualTo(1));
+        var services = _factory.Services;
+        await services.GetRequiredService<WebAPI.Service.IParticipantRepository>().Create("elsewhere");
+
+        await services.GetRequiredService<WebAPI.Service.IFeedStore>().Append(new WebAPI.Service.TeamsChanged());
+
+        var teams = 0;
+        for (var i = 0; i < 100 && teams != 2; i++)
+        {
+            await Task.Delay(20);
+            teams = JsonDocument.Parse(await client.GetStringAsync("/leaderboard")).RootElement
+                .GetProperty("teams").GetArrayLength();
+        }
+        Assert.That(teams, Is.EqualTo(2));
     }
 
     [Test]

@@ -263,6 +263,27 @@ public class FeedTests
     }
 
     [Test]
+    public async Task Latest_is_empty_when_the_store_fails()
+    {
+        var feed = new Feed(new BrokenFeedStore(), NullLogger<Feed>.Instance);
+
+        Assert.That(await feed.Latest(), Is.Empty);
+    }
+
+    [Test]
+    public async Task Every_tile_carries_its_own_id()
+    {
+        var feed = NewFeed();
+
+        var one = await Score(feed, "alpha", "1.1", 5);
+        var two = await Score(feed, "alpha", "1.1", 5);
+
+        Assert.That(one.Id, Is.Not.Null.And.Not.Empty);
+        Assert.That(two.Id, Is.Not.EqualTo(one.Id));
+        Assert.That((await feed.Latest()).Select(t => t.Id), Is.EqualTo(new[] { two.Id, one.Id }));
+    }
+
+    [Test]
     public async Task Slow_subscriber_drops_oldest_and_cancel_completes()
     {
         var feed = new Feed(_store, NullLogger<Feed>.Instance);

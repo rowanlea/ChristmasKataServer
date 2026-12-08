@@ -5,7 +5,11 @@ namespace WebAPI.Service;
 
 public sealed record Banner(string Kind, string Text);
 
-public sealed record Tile(string TeamName, string Puzzle, int Correct, int BulbCount, int Size, string States, Banner? Banner);
+public sealed record Tile(string TeamName, string Puzzle, int Correct, int BulbCount, int Size, string States, Banner? Banner)
+{
+    // Lets a scoreboard tell a tile it fetched from the same tile arriving live.
+    public string? Id { get; init; }
+}
 
 public abstract record FeedEvent;
 
@@ -28,7 +32,18 @@ public sealed class Feed(IFeedStore store, ILogger<Feed> logger)
     private readonly object _gate = new();
     private readonly List<Channel<FeedEvent>> _subscribers = [];
 
-    public Task<IReadOnlyList<Tile>> Latest() => store.LatestTiles(LatestCount);
+    public async Task<IReadOnlyList<Tile>> Latest()
+    {
+        try
+        {
+            return await store.LatestTiles(LatestCount);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Could not read the latest tiles");
+            return [];
+        }
+    }
 
     private static int BulbCount(Puzzle p) => p.Size * (p.Size + 1) / 2;
 
@@ -67,7 +82,10 @@ public sealed class Feed(IFeedStore store, ILogger<Feed> logger)
             logger.LogError(e, "Could not decide the banner for {Team} on {Puzzle}", participant.TeamName, p.Id);
         }
 
-        var tile = new Tile(participant.TeamName, p.Id, correct, BulbCount(p), p.Size, sampledStates, banner);
+        var tile = new Tile(participant.TeamName, p.Id, correct, BulbCount(p), p.Size, sampledStates, banner)
+        {
+            Id = Guid.NewGuid().ToString("N"),
+        };
         await Append(new TileAdded(tile));
         return tile;
     }
