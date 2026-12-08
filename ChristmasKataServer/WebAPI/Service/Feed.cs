@@ -15,6 +15,8 @@ public sealed record LeaderboardChanged : FeedEvent;
 
 public sealed record ShowAdded(string TeamName, bool First) : FeedEvent;
 
+public sealed record TeamsChanged : FeedEvent;
+
 public sealed class Feed
 {
     private const string SecretSantaId = "7.1";
