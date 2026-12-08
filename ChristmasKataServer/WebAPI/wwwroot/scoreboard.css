@@ -1,5 +1,6 @@
 :root {
-  --tile: 17vh;
+  /* Capped by width too, so a window squarer than 16:9 still leaves room for the leaderboard. */
+  --tile: min(17vh, 11vw);
   --gap: 1.5vh;
 }
 
@@ -108,8 +109,10 @@ ol {
 
 /* Leaderboard */
 
+/* Both panels start from zero width and split the space by these ratios, so a
+   long ladder cannot squeeze the leaderboard. */
 .standings {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -131,14 +134,14 @@ ol {
 
 .scoreboard li {
   display: grid;
-  grid-template-columns: 2.4em 1fr auto;
+  grid-template-columns: 1.6em 1fr auto;
   align-items: center;
   gap: 0.6em;
   min-height: 0;
   padding: 0 0.6em;
   border-radius: 0.3em;
   background: #0D131C;
-  font-size: min(3.2vh, calc(100cqh / var(--rows) * 0.52));
+  font-size: min(2.4vh, calc(100cqh / var(--rows) * 0.52));
   font-variant-numeric: tabular-nums;
 }
 
@@ -167,7 +170,7 @@ ol {
 /* Challenge ladder */
 
 .ladder {
-  flex: 2.3;
+  flex: 1.7 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -473,6 +476,17 @@ ol {
   height: 100%;
   aspect-ratio: 1;
   border-radius: 0.8vh;
+}
+
+/* With the standings showing, the light show takes the width the trees set and
+   never widens the right column; the tree shrinks to fit instead. */
+.board:not(.standings-hidden) .shows {
+  contain: inline-size;
+}
+
+.board:not(.standings-hidden) .show-tree {
+  max-width: 60%;
+  object-fit: contain;
 }
 
 .show-info {
