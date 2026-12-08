@@ -34,7 +34,8 @@ else
     builder.Services.AddSingleton<IParticipantRepository>(sp => sp.GetRequiredService<CosmosParticipantRepository>());
     builder.Services.AddSingleton<CosmosChallengeStore>();
     builder.Services.AddSingleton<IChallengeStore>(sp => sp.GetRequiredService<CosmosChallengeStore>());
-    builder.Services.AddSingleton<IFeedStore, InMemoryFeedStore>();
+    builder.Services.AddSingleton<CosmosFeedStore>();
+    builder.Services.AddSingleton<IFeedStore>(sp => sp.GetRequiredService<CosmosFeedStore>());
 }
 
 builder.Services.AddSingleton<IChallengeGenerator, ChallengeGenerator>();
@@ -60,6 +61,7 @@ if (app.Services.GetService<CosmosParticipantRepository>() is { } cosmosReposito
 {
     await cosmosRepository.EnsureCreated();
     await app.Services.GetRequiredService<CosmosChallengeStore>().EnsureCreated();
+    await app.Services.GetRequiredService<CosmosFeedStore>().EnsureCreated();
 }
 
 await app.Services.GetRequiredService<Feed>().InitialiseAsync(app.Services.GetRequiredService<IParticipantRepository>());

@@ -33,7 +33,7 @@ Any key can be set in `appsettings*.json`, user secrets, or an environment varia
 
 Never commit a real Cosmos key.
 
-Cosmos data lives in database `ChristmasKataServer`, in containers `participants` and `challenges`. The server creates them if missing.
+Cosmos data lives in database `ChristmasKataServer`, in containers `participants`, `challenges` and `feed`. The server creates them if missing.
 
 ## Docker
 
@@ -50,23 +50,35 @@ For Cosmos, replace `Storage__Provider` with `-e accountEndpoint=... -e accountK
 
 ## Pre-event checklist
 
-- [ ] Empty the Cosmos `participants` and `challenges` containers (database `ChristmasKataServer`), so dry-run teams, scores and audit records are gone. The server seeds its "first" banners from persisted scores at startup, so stale data would show up as old firsts.
+- [ ] Empty the Cosmos `participants`, `challenges` and `feed` containers (database `ChristmasKataServer`), so dry-run teams, scores, audit records, scoreboard tiles and "first" announcements are gone.
 - [ ] Re-copy the harness art after any change to the pixel-art pass:
   - `christmas-2025/internal/viewer/static/tree.js` to `ChristmasKataServer/WebAPI/wwwroot/tree.js`
   - everything in `christmas-2025/internal/art/assets/` to `ChristmasKataServer/WebAPI/wwwroot/art/`
 
   The two are byte-identical at the time of writing. Check with `diff` before the event.
 - [ ] Run the dry run: register a team, get full marks on a puzzle, check it appears on the scoreboard, then restart the server and check nothing replays. Check that "Hide leaderboard" and "Show leaderboard" on the scoreboard hide and bring back the standings.
-- [ ] Empty both containers again after the dry run.
+- [ ] Empty all three containers again after the dry run.
 
 ## Resetting between events
 
 Organisers reset the server by hand, in this order:
 
-1. In the Azure portal, open the Cosmos account's Data Explorer and delete the `participants` and `challenges` containers in database `ChristmasKataServer`. This removes every team, secret, score and light show, and the audit record of every challenge and submission. Export them first if you want to keep the results.
-2. Restart the container app (Container App, Revisions and replicas, Restart; or `az containerapp revision restart`). The server keeps the feed, the "first" announcements and the cached leaderboard in memory, so without a restart the scoreboard still shows the old event. On start it recreates the empty containers.
+1. In the Azure portal, open the Cosmos account's Data Explorer and delete the `participants`, `challenges` and `feed` containers in database `ChristmasKataServer`. This removes every team, secret, score and light show, the audit record of every challenge and submission, and the scoreboard tiles and "first" announcements. Export them first if you want to keep the results.
+2. Restart the container app (Container App, Revisions and replicas, Restart; or `az containerapp revision restart`). The server caches the leaderboard in memory and only creates containers at startup, so without a restart it serves errors and old standings. On start it recreates the empty containers.
 
 Open scoreboard pages reconnect by themselves after the restart. Teams from the old event must register again, so players need a fresh `hth login <team>`.
+
+## Running more than one instance
+
+Nothing a player or the big screen sees is held in one instance's memory. Scores, challenges, scoreboard tiles and "first" announcements are in Cosmos, and each instance reads new feed events from Cosmos about once a second, so a tile can reach a scoreboard up to 2 seconds after the submission. A deploy mid-event loses nothing.
+
+To run two instances:
+
+```bash
+az containerapp update --name ca-hack-the-halls --resource-group rg-hack-the-halls --min-replicas 2 --max-replicas 2
+```
+
+Rate limits are counted per instance, so with two instances a team can get up to double the allowance.
 
 ## Auditing an event
 

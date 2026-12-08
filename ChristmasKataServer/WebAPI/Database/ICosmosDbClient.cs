@@ -7,4 +7,6 @@ public interface ICosmosDbClient
     public Container Container { get;  }
 
     public Container Challenges { get; }
+
+    public Container Feed { get; }
 }
