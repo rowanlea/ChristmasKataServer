@@ -65,7 +65,7 @@ public static class KataEndpoints
 
         app.MapPost("/challenges/{challengeId}/submission", async (
                 string challengeId, HttpContext context, IParticipantRepository repository,
-                IChallengeStore store, Feed feed, LeaderboardCache leaderboard) =>
+                IChallengeStore store, Feed feed, LeaderboardCache leaderboard, ILogger<Program> logger) =>
             {
                 var team = Bodies.Team(context);
                 var png = await Bodies.ReadBounded(context.Request, MaxPngBytes, context.RequestAborted);
@@ -74,6 +74,20 @@ public static class KataEndpoints
 
                 if (!Guid.TryParse(challengeId, out var id))
                     return Bodies.Error(StatusCodes.Status404NotFound, "unknown challenge");
+
+                // The audit record must never change the answer a team gets.
+                async Task Record(string attemptOutcome, string? submitted = null, int? attemptCorrect = null)
+                {
+                    try
+                    {
+                        await store.Complete(id, team, attemptOutcome, submitted, attemptCorrect);
+                    }
+                    catch (Exception e)
+                    {
+                        logger.LogError(e, "Could not record {Outcome} attempt on challenge {Challenge} for {Team}",
+                            attemptOutcome, id, team);
+                    }
+                }
 
                 var (outcome, challenge) = await store.Take(id, team);
                 switch (outcome)
@@ -93,7 +107,7 @@ public static class KataEndpoints
                 }
                 catch (InvalidImageException e)
                 {
-                    await store.Complete(id, team, AttemptOutcome.InvalidImage);
+                    await Record(AttemptOutcome.InvalidImage);
                     return Bodies.Error(StatusCodes.Status400BadRequest, e.Message);
                 }
 
@@ -109,10 +123,10 @@ public static class KataEndpoints
                 }
                 catch
                 {
-                    await store.Complete(id, team, AttemptOutcome.Error, sampled, correct);
+                    await Record(AttemptOutcome.Error, sampled, correct);
                     throw;
                 }
-                await store.Complete(id, team, AttemptOutcome.Scored, sampled, correct);
+                await Record(AttemptOutcome.Scored, sampled, correct);
                 leaderboard.Invalidate();
                 feed.Publish(team, puzzle, correct, sampled);
 

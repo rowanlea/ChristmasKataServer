@@ -365,6 +365,34 @@ public class KataApiTests
     }
 
     [Test]
+    public async Task Score_counts_and_reaches_the_leaderboard_when_the_audit_write_fails()
+    {
+        KnownAnswerIsTree16Cycle();
+        using var anonymous = _factory.CreateClient();
+        await anonymous.GetAsync("/leaderboard");
+        var challenge = await Issue(_team, "1.1");
+        _factory.Challenges.FailComplete = true;
+
+        var response = await Submit(_team, challenge, Fixture("tree-16-cycle.png"));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That((await Json(response)).GetProperty("points").GetInt32(), Is.EqualTo(100));
+        var board = await Json(await anonymous.GetAsync("/leaderboard"));
+        Assert.That(board.GetProperty("teams")[0].GetProperty("total").GetInt32(), Is.EqualTo(100));
+    }
+
+    [Test]
+    public async Task Garbage_is_still_400_when_the_audit_write_fails()
+    {
+        var challenge = await Issue(_team, "1.1");
+        _factory.Challenges.FailComplete = true;
+
+        var response = await Submit(_team, challenge, new byte[2000]);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
     public async Task Leaderboard_sums_best_points_per_puzzle()
     {
         using var other = await _factory.RegisterTeam("team-08");

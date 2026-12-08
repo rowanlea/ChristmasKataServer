@@ -17,6 +17,8 @@ public class KataApiFactory : WebApplicationFactory<Program>
 
     public SwitchableGenerator Generator { get; } = new();
 
+    public FailingChallengeStore Challenges => Services.GetRequiredService<FailingChallengeStore>();
+
     public SpyRepository Spy => Services.GetRequiredService<SpyRepository>();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -35,6 +37,9 @@ public class KataApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<ParticipantRepository>();
             services.AddSingleton(sp => new SpyRepository(sp.GetRequiredService<ParticipantRepository>()));
             services.AddSingleton<IParticipantRepository>(sp => sp.GetRequiredService<SpyRepository>());
+            services.RemoveAll<IChallengeStore>();
+            services.AddSingleton(sp => new FailingChallengeStore(sp.GetRequiredService<InMemoryChallengeStore>()));
+            services.AddSingleton<IChallengeStore>(sp => sp.GetRequiredService<FailingChallengeStore>());
             services.RemoveAll<IChallengeGenerator>();
             services.AddSingleton<IChallengeGenerator>(Generator);
         });
@@ -58,6 +63,21 @@ public class KataApiFactory : WebApplicationFactory<Program>
             if (puzzle.Id == puzzleId) return;
         }
     }
+}
+
+public sealed class FailingChallengeStore(IChallengeStore inner) : IChallengeStore
+{
+    public bool FailComplete { get; set; }
+
+    public Task<ChallengeRecord> Issue(string team, Puzzle puzzle, GeneratedChallenge generated) =>
+        inner.Issue(team, puzzle, generated);
+
+    public Task<(TakeOutcome Outcome, ChallengeRecord? Challenge)> Take(Guid id, string team) => inner.Take(id, team);
+
+    public Task Complete(Guid id, string team, string outcome, string? submitted = null, int? correct = null) =>
+        FailComplete
+            ? Task.FromException(new InvalidOperationException("audit store unavailable"))
+            : inner.Complete(id, team, outcome, submitted, correct);
 }
 
 public sealed class SwitchableGenerator : IChallengeGenerator
