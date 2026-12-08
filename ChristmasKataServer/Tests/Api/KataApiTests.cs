@@ -57,6 +57,10 @@ public class KataApiTests
         return participant!.BestCorrect.GetValueOrDefault(puzzle);
     }
 
+    private ChallengeRecord Record(JsonElement challenge) =>
+        _factory.Services.GetRequiredService<InMemoryChallengeStore>()
+            .Find(challenge.GetProperty("challengeId").GetGuid())!;
+
     private void KnownAnswerIsTree16Cycle() =>
         _factory.Generator.Override = new FixedAnswerGenerator(Line("tree-16-cycle.txt"), 16);
 
@@ -284,6 +288,108 @@ public class KataApiTests
         Assert.That((await Json(failed)).GetProperty("error").GetString(), Is.EqualTo("internal error"));
         Assert.That(retried.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(await BestFor("team-07", "1.1"), Is.EqualTo(136));
+    }
+
+    [Test]
+    public async Task Fetch_stores_the_script_and_expected_answer()
+    {
+        KnownAnswerIsTree16Cycle();
+        var challenge = await Issue(_team, "1.1");
+
+        var record = Record(challenge);
+        Assert.That(record.TeamName, Is.EqualTo("team-07"));
+        Assert.That(record.Puzzle, Is.EqualTo("1.1"));
+        Assert.That(record.Script, Is.EqualTo(challenge.GetProperty("script").GetString()));
+        Assert.That(record.Expected, Is.EqualTo(Line("tree-16-cycle.txt")));
+        Assert.That(record.IssuedAt, Is.EqualTo(_factory.Time.GetUtcNow()));
+        Assert.That(record.Attempts, Is.Empty);
+    }
+
+    [Test]
+    public async Task Submit_records_a_scored_attempt_with_timing()
+    {
+        KnownAnswerIsTree16Cycle();
+        var challenge = await Issue(_team, "1.1");
+        _factory.Time.Advance(TimeSpan.FromSeconds(42));
+
+        await Submit(_team, challenge, Fixture("tree-16-cycle.png"));
+
+        Assert.That(Record(challenge).Attempts.Single(), Is.EqualTo(new Attempt(
+            _factory.Time.GetUtcNow(), "scored", 42, Line("tree-16-cycle.txt"), 136, 136, 100)));
+    }
+
+    [Test]
+    public async Task Wrong_answer_is_recorded_as_scored_with_what_was_submitted()
+    {
+        KnownAnswerIsTree16Cycle();
+        var challenge = await Issue(_team, "1.1");
+
+        await Submit(_team, challenge, Fixture("blank-16.png"));
+
+        var attempt = Record(challenge).Attempts.Single();
+        Assert.That(attempt.Outcome, Is.EqualTo("scored"));
+        Assert.That(attempt.Submitted, Is.EqualTo(Line("blank-16.txt")));
+        Assert.That(attempt.Correct, Is.EqualTo(0));
+        Assert.That(attempt.Points, Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task Refused_and_failed_submissions_are_recorded_in_order()
+    {
+        KnownAnswerIsTree16Cycle();
+        var challenge = await Issue(_team, "1.1");
+
+        await Submit(_team, challenge, new byte[2000]);
+        _factory.Spy.FailRecordScore = true;
+        await Submit(_team, challenge, Fixture("tree-16-cycle.png"));
+        _factory.Spy.FailRecordScore = false;
+        await Submit(_team, challenge, Fixture("tree-16-cycle.png"));
+        await Submit(_team, challenge, Fixture("tree-16-cycle.png"));
+
+        Assert.That(Record(challenge).Attempts.Select(a => a.Outcome),
+            Is.EqualTo(new[] { "invalid-image", "error", "scored", "duplicate" }));
+        Assert.That(Record(challenge).Attempts[1].Correct, Is.EqualTo(136));
+    }
+
+    [Test]
+    public async Task Submit_two_hours_after_expiry_is_410_and_recorded()
+    {
+        KnownAnswerIsTree16Cycle();
+        var challenge = await Issue(_team, "1.1");
+        _factory.Time.Advance(TimeSpan.FromHours(2));
+
+        var response = await Submit(_team, challenge, Fixture("tree-16-cycle.png"));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Gone));
+        Assert.That(Record(challenge).Attempts.Single().Outcome, Is.EqualTo("expired"));
+    }
+
+    [Test]
+    public async Task Score_counts_and_reaches_the_leaderboard_when_the_audit_write_fails()
+    {
+        KnownAnswerIsTree16Cycle();
+        using var anonymous = _factory.CreateClient();
+        await anonymous.GetAsync("/leaderboard");
+        var challenge = await Issue(_team, "1.1");
+        _factory.Challenges.FailComplete = true;
+
+        var response = await Submit(_team, challenge, Fixture("tree-16-cycle.png"));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That((await Json(response)).GetProperty("points").GetInt32(), Is.EqualTo(100));
+        var board = await Json(await anonymous.GetAsync("/leaderboard"));
+        Assert.That(board.GetProperty("teams")[0].GetProperty("total").GetInt32(), Is.EqualTo(100));
+    }
+
+    [Test]
+    public async Task Garbage_is_still_400_when_the_audit_write_fails()
+    {
+        var challenge = await Issue(_team, "1.1");
+        _factory.Challenges.FailComplete = true;
+
+        var response = await Submit(_team, challenge, new byte[2000]);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
     [Test]

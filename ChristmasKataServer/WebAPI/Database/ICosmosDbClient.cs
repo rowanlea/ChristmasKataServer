@@ -5,4 +5,6 @@ namespace WebAPI.Database;
 public interface ICosmosDbClient
 {
     public Container Container { get;  }
+
+    public Container Challenges { get; }
 }

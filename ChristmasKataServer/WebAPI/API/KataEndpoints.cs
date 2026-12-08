@@ -33,7 +33,7 @@ public static class KataEndpoints
     {
         app.MapPost("/puzzles/{puzzle}/challenges", async (
                 string puzzle, HttpContext context, IParticipantRepository repository,
-                IChallengeGenerator generator, ChallengeStore store) =>
+                IChallengeGenerator generator, IChallengeStore store) =>
             {
                 if (PuzzleCatalogue.Find(puzzle) is not { } found)
                     return Bodies.Error(StatusCodes.Status404NotFound, $"unknown puzzle {puzzle}");
@@ -50,13 +50,13 @@ public static class KataEndpoints
                 }
 
                 var generated = generator.Generate(found, Random.Shared);
-                var challenge = store.Issue(participant.TeamName, found, generated);
+                var challenge = await store.Issue(participant.TeamName, found, generated);
                 return Results.Json(new
                 {
                     challengeId = challenge.Id,
                     puzzle = challenge.Puzzle,
                     size = challenge.Size,
-                    script = generated.Script,
+                    script = challenge.Script,
                     expiresAt = challenge.ExpiresAt,
                 }, statusCode: StatusCodes.Status201Created);
             })
@@ -65,7 +65,7 @@ public static class KataEndpoints
 
         app.MapPost("/challenges/{challengeId}/submission", async (
                 string challengeId, HttpContext context, IParticipantRepository repository,
-                ChallengeStore store, Feed feed, LeaderboardCache leaderboard) =>
+                IChallengeStore store, Feed feed, LeaderboardCache leaderboard, ILogger<Program> logger) =>
             {
                 var team = Bodies.Team(context);
                 var png = await Bodies.ReadBounded(context.Request, MaxPngBytes, context.RequestAborted);
@@ -75,7 +75,21 @@ public static class KataEndpoints
                 if (!Guid.TryParse(challengeId, out var id))
                     return Bodies.Error(StatusCodes.Status404NotFound, "unknown challenge");
 
-                var (outcome, challenge) = store.Take(id, team);
+                // The audit record must never change the answer a team gets.
+                async Task Record(string attemptOutcome, string? submitted = null, int? attemptCorrect = null)
+                {
+                    try
+                    {
+                        await store.Complete(id, team, attemptOutcome, submitted, attemptCorrect);
+                    }
+                    catch (Exception e)
+                    {
+                        logger.LogError(e, "Could not record {Outcome} attempt on challenge {Challenge} for {Team}",
+                            attemptOutcome, id, team);
+                    }
+                }
+
+                var (outcome, challenge) = await store.Take(id, team);
                 switch (outcome)
                 {
                     case TakeOutcome.NotFound:
@@ -93,13 +107,13 @@ public static class KataEndpoints
                 }
                 catch (InvalidImageException e)
                 {
-                    store.Release(id);
+                    await Record(AttemptOutcome.InvalidImage);
                     return Bodies.Error(StatusCodes.Status400BadRequest, e.Message);
                 }
 
                 var puzzle = PuzzleCatalogue.Find(challenge.Puzzle)!;
                 var bulbCount = puzzle.Size * (puzzle.Size + 1) / 2;
-                var expected = challenge.Answer.ToAnswerLine();
+                var expected = challenge.Expected;
                 var correct = Enumerable.Range(0, bulbCount).Count(i => sampled[i] == expected[i]);
 
                 ScoreUpdate update;
@@ -109,9 +123,10 @@ public static class KataEndpoints
                 }
                 catch
                 {
-                    store.Release(id);
+                    await Record(AttemptOutcome.Error, sampled, correct);
                     throw;
                 }
+                await Record(AttemptOutcome.Scored, sampled, correct);
                 leaderboard.Invalidate();
                 feed.Publish(team, puzzle, correct, sampled);
 
