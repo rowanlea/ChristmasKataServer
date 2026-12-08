@@ -37,6 +37,19 @@ public class StaticPageTests
         Assert.That(html, Does.Contain("id=\"ladder\""));
     }
 
+    [TestCase("/")]
+    [TestCase("/scoreboard.css")]
+    [TestCase("/scoreboard.js")]
+    [TestCase("/art/bulbs-16.json")]
+    public async Task Static_files_are_revalidated_so_a_deploy_reaches_open_browsers(string path)
+    {
+        var response = await _client.GetAsync(path);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(response.Headers.CacheControl?.NoCache, Is.True);
+        Assert.That(response.Headers.ETag, Is.Not.Null);
+    }
+
     [Test]
     public async Task Scoreboard_header_has_hide_and_show_buttons_and_no_status()
     {

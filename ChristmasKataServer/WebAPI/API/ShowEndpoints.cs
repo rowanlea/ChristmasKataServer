@@ -53,7 +53,7 @@ public static class ShowEndpoints
                         $"each frame must be exactly {FrameLength} characters from R, G, B, W, K");
 
                 var first = await repository.SaveShow(team, new Show(frames!, time.GetUtcNow()));
-                feed.PublishShow(team, first);
+                await feed.PublishShow(team, first);
                 return Results.Json(new { frames = frames.Count }, statusCode: StatusCodes.Status201Created);
             })
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))

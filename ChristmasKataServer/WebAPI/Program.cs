@@ -25,6 +25,7 @@ if (builder.Configuration["Storage:Provider"] == "InMemory")
     builder.Services.AddSingleton<IParticipantRepository, ParticipantRepository>();
     builder.Services.AddSingleton<InMemoryChallengeStore>();
     builder.Services.AddSingleton<IChallengeStore>(sp => sp.GetRequiredService<InMemoryChallengeStore>());
+    builder.Services.AddSingleton<IFeedStore, InMemoryFeedStore>();
 }
 else
 {
@@ -33,6 +34,7 @@ else
     builder.Services.AddSingleton<IParticipantRepository>(sp => sp.GetRequiredService<CosmosParticipantRepository>());
     builder.Services.AddSingleton<CosmosChallengeStore>();
     builder.Services.AddSingleton<IChallengeStore>(sp => sp.GetRequiredService<CosmosChallengeStore>());
+    builder.Services.AddSingleton<IFeedStore, InMemoryFeedStore>();
 }
 
 builder.Services.AddSingleton<IChallengeGenerator, ChallengeGenerator>();
@@ -47,6 +49,7 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddSingleton<Feed>();
 builder.Services.AddSingleton<LeaderboardCache>();
+builder.Services.AddHostedService<FeedPump>();
 
 builder.Services.AddRazorPages();
 builder.Services.AddEndpointsApiExplorer();
@@ -64,14 +67,18 @@ await app.Services.GetRequiredService<Feed>().InitialiseAsync(app.Services.GetRe
 app.UseExceptionHandler(handler => handler.Run(context =>
     context.Response.WriteAsJsonAsync(new { error = "internal error" })));
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// Without this, browsers reuse old scripts and styles for hours after a deploy.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache",
+});
 app.UseMiddleware<AuthenticationMiddleware>();
 app.UseRateLimiter();
 
 app.UseHttpsRedirection();
 
 app.MapGet("/register/{teamName}", async (
-    IParticipantRepository participantRepository, LeaderboardCache leaderboard, [FromRoute] string teamName) =>
+    IParticipantRepository participantRepository, LeaderboardCache leaderboard, Feed feed, [FromRoute] string teamName) =>
 {
     if (!TeamNames.IsValid(teamName))
     {
@@ -80,7 +87,11 @@ app.MapGet("/register/{teamName}", async (
 
     var participantIsAlreadyRegistered = await participantRepository.GetParticipantBy(teamName) != null;
     var secret = participantIsAlreadyRegistered ? null : await participantRepository.Create(teamName);
-    if (secret is not null) leaderboard.Invalidate();
+    if (secret is not null)
+    {
+        leaderboard.Invalidate();
+        await feed.PublishTeamsChanged();
+    }
 
     return secret is null
         ? Results.BadRequest(new { error = "Team name already exists" })

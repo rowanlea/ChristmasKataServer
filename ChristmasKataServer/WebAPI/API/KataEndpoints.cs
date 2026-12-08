@@ -116,10 +116,11 @@ public static class KataEndpoints
                 var expected = challenge.Expected;
                 var correct = Enumerable.Range(0, bulbCount).Count(i => sampled[i] == expected[i]);
 
+                Participant scored;
                 ScoreUpdate update;
                 try
                 {
-                    (_, update) = await repository.RecordScore(team, puzzle, correct);
+                    (scored, update) = await repository.RecordScore(team, puzzle, correct);
                 }
                 catch
                 {
@@ -128,7 +129,7 @@ public static class KataEndpoints
                 }
                 await Record(AttemptOutcome.Scored, sampled, correct);
                 leaderboard.Invalidate();
-                feed.Publish(team, puzzle, correct, sampled);
+                await feed.Publish(scored, puzzle, correct, sampled);
 
                 return Results.Ok(new
                 {

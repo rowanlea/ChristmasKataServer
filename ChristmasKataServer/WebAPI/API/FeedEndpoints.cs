@@ -12,7 +12,7 @@ public static class FeedEndpoints
 
     public static void MapFeedEndpoints(this WebApplication app)
     {
-        app.MapGet("/feed", (Feed feed) => Results.Ok(new { tiles = feed.Latest }))
+        app.MapGet("/feed", async (Feed feed) => Results.Ok(new { tiles = await feed.Latest() }))
             .WithName("Feed")
             .WithMetadata(new SkipTeamValidationAttribute());
 
