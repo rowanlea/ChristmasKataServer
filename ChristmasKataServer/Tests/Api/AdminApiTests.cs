@@ -53,8 +53,8 @@ public class AdminApiTests
     [TestCase(null)]
     [TestCase("")]
     [TestCase("wrong")]
-    [TestCase("test-admin-key ")]
-    [TestCase("test-admin-ke")]
+    [TestCase(KataApiFactory.TestAdminKey + "x")]
+    [TestCase("test-admin-key-3f9c1e7")]
     public async Task Without_the_right_key_admin_is_401_and_tells_nothing(string? key)
     {
         using var team = await TeamPastRoundOne("secret-squirrels");
@@ -82,7 +82,7 @@ public class AdminApiTests
 
     [TestCase(null)]
     [TestCase("")]
-    [TestCase("test-admin-key")]
+    [TestCase(KataApiFactory.TestAdminKey)]
     public async Task Admin_is_404_when_no_key_is_configured(string? key)
     {
         using var factory = new KataApiFactory { AdminKey = null };
@@ -242,5 +242,51 @@ public class AdminApiTests
         Assert.That(responses.Count(r => r.StatusCode == HttpStatusCode.NoContent), Is.EqualTo(1));
         Assert.That(responses.Count(r => r.StatusCode == HttpStatusCode.Conflict), Is.EqualTo(7));
         Assert.That(_factory.FeedStore.Appended.OfType<TeamsChanged>().Count(), Is.EqualTo(2));
+    }
+
+    [TestCase("a")]
+    [TestCase("fifteen-chars-xx")]
+    [TestCase("                    ")]
+    public async Task Admin_is_off_when_the_configured_key_is_too_short_to_be_safe(string key)
+    {
+        Assume.That(key.Trim(), Has.Length.LessThan(20));
+        using var factory = new KataApiFactory { AdminKey = key };
+        using var client = factory.Admin(key);
+
+        Assert.That((await client.GetAsync("/admin/teams")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That((await client.GetAsync("/admin")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task A_key_of_the_shortest_safe_length_opens_admin()
+    {
+        var key = new string('k', 20);
+        using var factory = new KataApiFactory { AdminKey = key };
+        using var client = factory.Admin(key);
+
+        Assert.That((await client.GetAsync("/admin/teams")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+    }
+
+    [Test]
+    public async Task Spaces_around_the_configured_key_do_not_lock_organisers_out()
+    {
+        using var factory = new KataApiFactory { AdminKey = "  " + KataApiFactory.TestAdminKey + " " };
+        using var client = factory.Admin();
+
+        Assert.That((await client.GetAsync("/admin/teams")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+    }
+
+    [Test]
+    public async Task Clear_does_not_wait_for_a_slow_feed()
+    {
+        using var team = await TeamPastRoundOne("a");
+        _factory.FeedStore.AppendDelay = TimeSpan.FromSeconds(30);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var response = await Clear("a", "1");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        Assert.That(clock.Elapsed, Is.LessThan(TimeSpan.FromSeconds(12)));
+        Assert.That((await Repository.GetParticipantBy("a"))!.WaitingAtGate, Is.Null);
     }
 }

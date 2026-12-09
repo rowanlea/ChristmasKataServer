@@ -30,7 +30,7 @@ public static class KataEndpoints
     public const int MaxPngBytes = 1024 * 1024;
 
     // The score is already saved, so a slow feed must not hold the team's answer.
-    private static readonly TimeSpan FeedWait = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan FeedWait = TimeSpan.FromSeconds(2);
 
     public static void MapKataEndpoints(this WebApplication app)
     {

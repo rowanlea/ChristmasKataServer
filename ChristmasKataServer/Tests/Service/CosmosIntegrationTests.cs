@@ -93,7 +93,10 @@ public class CosmosIntegrationTests
         Assert.That(await repository.ClearGate("gate-team", 2), Is.False);
         Assert.That(await repository.ClearGate("nobody", 1), Is.False);
         Assert.That(await repository.ClearGate("gate-team", 1), Is.True);
+        var afterClear = (await repository.GetParticipantBy("gate-team"))!.ETag;
         Assert.That(await repository.ClearGate("gate-team", 1), Is.False);
+        Assert.That((await repository.GetParticipantBy("gate-team"))!.ETag, Is.EqualTo(afterClear),
+            "a refused clear must not rewrite the document");
 
         var stored = (await repository.GetParticipantBy("gate-team"))!;
         Assert.That(stored.Gates["1"].ReachedAt, Is.Not.Null);
@@ -101,6 +104,18 @@ public class CosmosIntegrationTests
         Assert.That(stored.IsUnlocked(PuzzleCatalogue.Find("2.1")!), Is.True);
         var score = (await repository.GetScores()).Single(p => p.TeamName == "gate-team");
         Assert.That(score.Gates["1"].ClearedAt, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task Simultaneous_gate_clears_have_one_winner()
+    {
+        var repository = new CosmosParticipantRepository(_client, TimeProvider.System);
+        await repository.Create("race-team");
+        foreach (var puzzle in PuzzleCatalogue.InRound(1)) await repository.RecordScore("race-team", puzzle, 136);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => repository.ClearGate("race-team", 1)));
+
+        Assert.That(results.Count(cleared => cleared), Is.EqualTo(1));
     }
 
     [Test]

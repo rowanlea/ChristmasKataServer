@@ -10,12 +10,22 @@ public static class AdminKey
 
     private const string Setting = "Admin:Key";
 
-    /// <summary>Admin is off until an organiser key is configured.</summary>
-    public static bool IsConfigured(IConfiguration configuration) => !string.IsNullOrEmpty(configuration[Setting]);
+    /// <summary>Nothing limits how often a key can be tried, so a short key could be guessed.</summary>
+    public const int MinLength = 20;
+
+    /// <summary>Admin is off until an organiser key of at least <see cref="MinLength"/> characters is configured.</summary>
+    public static bool IsConfigured(IConfiguration configuration) => Configured(configuration) is not null;
+
+    public static bool IsTooShort(IConfiguration configuration) =>
+        configuration[Setting]?.Trim() is { Length: > 0 and < MinLength };
 
     public static bool Matches(IConfiguration configuration, string? given) =>
-        IsConfigured(configuration) && CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(given ?? ""), Encoding.UTF8.GetBytes(configuration[Setting]!));
+        Configured(configuration) is { } key && CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(given ?? ""), Encoding.UTF8.GetBytes(key));
+
+    // Trimmed, because a space pasted around the value in a portal can never be typed back.
+    private static string? Configured(IConfiguration configuration) =>
+        configuration[Setting]?.Trim() is { Length: >= MinLength } key ? key : null;
 }
 
 public static class AdminEndpoints
@@ -47,14 +57,14 @@ public static class AdminEndpoints
                 if (!await repository.ClearGate(teamName, round))
                     return Bodies.Error(StatusCodes.Status409Conflict, "team is not waiting at this gate");
 
-                // The gate is already cleared, so a feed failure must not report the clear as failed.
+                // The gate is already cleared, so a slow feed must not hold the organiser's answer.
                 try
                 {
-                    await feed.PublishTeamsChanged();
+                    await feed.PublishTeamsChanged().WaitAsync(KataEndpoints.FeedWait);
                 }
-                catch (Exception e)
+                catch (TimeoutException)
                 {
-                    logger.LogWarning(e, "Cleared round {Round} for {Team} but could not tell open pages", round, teamName);
+                    logger.LogWarning("Feed still writing the gate clear for {Team} on round {Round}; answered without waiting", teamName, round);
                 }
                 return Results.NoContent();
             })

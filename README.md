@@ -21,6 +21,16 @@ dotnet run --project WebAPI --launch-profile http
 
 Tests: `dotnet test` in `ChristmasKataServer/`.
 
+Two groups of tests need something installed, so `dotnet test` skips them. Run each from `ChristmasKataServer/` before an event:
+
+```bash
+# The admin and team pages in a real browser. Needs Chrome or Edge (set CHROME_PATH if it is somewhere unusual).
+dotnet test -- NUnit.Where="class == Tests.Api.BrowserPageTests"
+
+# The Cosmos stores. Needs a Cosmos emulator on localhost:8081.
+dotnet test -- NUnit.Where="class == Tests.Service.CosmosIntegrationTests"
+```
+
 ## Configuration
 
 Any key can be set in `appsettings*.json`, user secrets, or an environment variable. Use `__` for `:` in environment variable names.
@@ -30,7 +40,7 @@ Any key can be set in `appsettings*.json`, user secrets, or an environment varia
 | `Storage:Provider` | `Storage__Provider` | `Cosmos` (default) or `InMemory` |
 | `accountEndpoint` | `accountEndpoint` | Cosmos account endpoint (Cosmos only) |
 | `accountKey` | `accountKey` | Cosmos account key (Cosmos only, secret) |
-| `Admin:Key` | `Admin__Key` | Organiser key for `/admin` (secret). Use a long random value. Admin is off when unset |
+| `Admin:Key` | `Admin__Key` | Organiser key for `/admin` (secret). Use a long random value of at least 20 characters. Admin is off when it is unset or shorter |
 
 Never commit a real Cosmos key or organiser key.
 
@@ -57,7 +67,8 @@ For Cosmos, replace `Storage__Provider` with `-e accountEndpoint=... -e accountK
   - everything in `christmas-2025/internal/art/assets/` to `ChristmasKataServer/WebAPI/wwwroot/art/`
 
   The two are byte-identical at the time of writing. Check with `diff` before the event.
-- [ ] Set `Admin__Key` on the container app, and check that `/admin` opens with it.
+- [ ] Set `Admin__Key` on the container app (at least 20 characters), and check that `/admin` opens with it.
+- [ ] Publish the `hth` release that prints the round gate message, and point teams at it.
 - [ ] Run the dry run: register a team, get full marks on a puzzle, check it appears on the scoreboard, then restart the server and check nothing replays. Check that "Hide leaderboard" and "Show leaderboard" on the scoreboard hide and bring back the standings.
 - [ ] Empty all three containers again after the dry run.
 
@@ -76,13 +87,17 @@ The last puzzle of each of rounds 1 to 6 is a gate: 1.4, 2.4, 3.4, 4.4, 5.3 and 
 
 The team page and `hth` both tell a waiting team to see an organiser. To release a team:
 
-1. Open `/admin` and type the organiser key. The browser remembers it.
+1. Open `/admin` and type the organiser key. The tab remembers it until it is closed. Do not type the key on a team's laptop.
 2. "Waiting at gate" lists the teams to see, longest wait first.
 3. Hear the team out, then press "Clear gate" for that team and confirm.
 
 A cleared gate cannot be undone from the page. The time a team reached each gate and the time it was cleared are kept in `Gates` on the team's document in `participants`.
 
-With no `Admin__Key` set, `/admin` answers 404 and no gate can be cleared, so teams stop at the end of round 1.
+A team whose scores were stored before gates existed is listed with no wait time, and waits only at the gate in front of its next puzzle. The pre-event reset removes such teams.
+
+Teams need the `hth` release that prints the gate message after a submission. With an older `hth` they see the message on the team page and when they try the next round.
+
+With no `Admin__Key` set, or one shorter than 20 characters, `/admin` answers 404 and no gate can be cleared, so teams stop at the end of round 1.
 
 ## Running more than one instance
 

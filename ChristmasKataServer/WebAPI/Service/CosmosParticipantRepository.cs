@@ -103,13 +103,27 @@ public class CosmosParticipantRepository : IParticipantRepository
 
     public async Task<bool> ClearGate(string teamName, int round)
     {
-        if (await GetParticipantBy(teamName) is null) return false;
-        var cleared = false;
-        await ReadModifyReplace(teamName, p => cleared = p.ClearGate(round, _time.GetUtcNow()));
-        return cleared;
+        if (!TeamNames.IsValid(teamName)) return false;
+        try
+        {
+            return (await ReadModifyReplaceIf(teamName, p => p.ClearGate(round, _time.GetUtcNow()))).Changed;
+        }
+        catch (CosmosException e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            return false;
+        }
     }
 
-    private async Task<Participant> ReadModifyReplace(string teamName, Action<Participant> modify)
+    private async Task<Participant> ReadModifyReplace(string teamName, Action<Participant> modify) =>
+        (await ReadModifyReplaceIf(teamName, p =>
+        {
+            modify(p);
+            return true;
+        })).Participant;
+
+    /// <summary>Writes only when <paramref name="modify"/> says it changed the team, so a refused change costs no write.</summary>
+    private async Task<(Participant Participant, bool Changed)> ReadModifyReplaceIf(
+        string teamName, Func<Participant, bool> modify)
     {
         const int attempts = 5;
         for (var attempt = 1; ; attempt++)
@@ -117,12 +131,12 @@ public class CosmosParticipantRepository : IParticipantRepository
             var key = new PartitionKey(teamName);
             var read = await _container.ReadItemAsync<Participant>(teamName, key);
             var participant = read.Resource;
-            modify(participant);
+            if (!modify(participant)) return (participant, false);
             try
             {
                 var written = await _container.ReplaceItemAsync(participant, teamName, key,
                     new ItemRequestOptions { IfMatchEtag = read.ETag });
-                return written.Resource;
+                return (written.Resource, true);
             }
             catch (CosmosException e) when (e.StatusCode == HttpStatusCode.PreconditionFailed && attempt < attempts)
             {

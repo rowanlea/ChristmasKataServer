@@ -66,6 +66,9 @@ if (app.Services.GetService<CosmosParticipantRepository>() is { } cosmosReposito
 
 await app.Services.GetRequiredService<Feed>().InitialiseAsync(app.Services.GetRequiredService<IParticipantRepository>());
 
+if (AdminKey.IsTooShort(app.Configuration))
+    app.Logger.LogWarning("Admin:Key is shorter than {MinLength} characters, so the admin page is off", AdminKey.MinLength);
+
 app.UseExceptionHandler(handler => handler.Run(context =>
     context.Response.WriteAsJsonAsync(new { error = "internal error" })));
 app.UseDefaultFiles();

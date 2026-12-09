@@ -15,7 +15,7 @@ public class KataApiFactory : WebApplicationFactory<Program>
 {
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 10, 18, 0, 0, TimeSpan.Zero));
 
-    public const string TestAdminKey = "test-admin-key";
+    public const string TestAdminKey = "test-admin-key-3f9c1e7a";
 
     /// <summary>Null runs the server with no admin key, so admin is off.</summary>
     public string? AdminKey { get; init; } = TestAdminKey;

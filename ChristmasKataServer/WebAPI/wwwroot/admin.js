@@ -6,6 +6,7 @@ const form = document.getElementById('key-form');
 const errorEl = document.getElementById('key-error');
 const signOutEl = document.getElementById('sign-out');
 const statusEl = document.getElementById('status');
+const clearErrorEl = document.getElementById('clear-error');
 const waitingSection = document.getElementById('waiting-section');
 const waitingTable = document.getElementById('waiting');
 const waitingEmpty = document.getElementById('waiting-empty');
@@ -19,15 +20,21 @@ let request = 0;
 // Gates with a clear in flight, so a refresh cannot offer the same button again.
 const clearing = new Set();
 
+// Session storage, so the key does not outlive the tab on a laptop that is not the organiser's.
 function read() {
-  try { return localStorage.getItem(KEY_KEY); } catch { return null; }
+  try { return sessionStorage.getItem(KEY_KEY); } catch { return null; }
 }
 
 function write(value) {
   try {
-    if (value === null) localStorage.removeItem(KEY_KEY);
-    else localStorage.setItem(KEY_KEY, value);
+    if (value === null) sessionStorage.removeItem(KEY_KEY);
+    else sessionStorage.setItem(KEY_KEY, value);
   } catch { /* storage unavailable: the key lasts for this page only */ }
+}
+
+// A request header cannot carry anything else, and fetch reports it as a network failure.
+function sendable(key) {
+  return key.length > 0 && [...key].every(ch => ch >= ' ' && ch <= '~');
 }
 
 let adminKey = read();
@@ -50,6 +57,12 @@ function setStatus(message) {
   statusEl.hidden = !message;
 }
 
+// Kept apart from the poll status, which every refresh rewrites.
+function setClearError(message) {
+  clearErrorEl.textContent = message ?? '';
+  clearErrorEl.hidden = !message;
+}
+
 function showForm(message) {
   request++;
   clearTimeout(timer);
@@ -57,6 +70,7 @@ function showForm(message) {
   adminKey = null;
   write(null);
   setStatus(null);
+  setClearError(null);
   form.hidden = false;
   signOutEl.hidden = true;
   waitingSection.hidden = true;
@@ -117,21 +131,22 @@ async function refresh() {
     return;
   }
   const mine = ++request;
-  let response, data;
+  let response;
+  let data = null;
   try {
     response = await send('/admin/teams', 'GET');
     if (response.ok) data = await response.json();
   } catch {
     response = null;
   }
-  if (mine !== request) return;
+  if (mine !== request) return null;
   if (response?.status === 401) {
     showForm('Key not recognised');
-    return;
+    return null;
   }
   if (response?.status === 404) {
     showForm('Admin is off on this server: no organiser key is set.');
-    return;
+    return null;
   }
   if (data) {
     setStatus(null);
@@ -141,11 +156,13 @@ async function refresh() {
     setStatus(response ? `Could not load teams (HTTP ${response.status}), retrying` : 'Server unreachable, retrying');
   }
   timer = setTimeout(refresh, REFRESH_MS);
+  return data;
 }
 
 async function clearGate(team, button) {
   if (!confirm(`Clear round ${team.round} for ${team.teamName}? They can start ${team.next}.`)) return;
   const gate = `${team.teamName}/${team.round}`;
+  setClearError(null);
   clearing.add(gate);
   button.disabled = true;
   let response = null;
@@ -153,20 +170,25 @@ async function clearGate(team, button) {
     response = await send(`/admin/teams/${encodeURIComponent(team.teamName)}/gates/${team.round}`, 'POST');
   } catch { /* reported below */ }
   clearing.delete(gate);
-  // 409 means someone else cleared it first: the refresh shows the same result.
-  if (response && !response.ok && response.status !== 409 && response.status !== 401) {
-    setStatus(`Could not clear the gate for ${team.teamName} (HTTP ${response.status}). Try again.`);
-  } else if (!response) {
-    setStatus(`Could not reach the server to clear the gate for ${team.teamName}. Try again.`);
-  }
-  const failed = !statusEl.hidden;
-  await refresh();
-  if (failed && statusEl.hidden) setStatus(`The gate for ${team.teamName} was not cleared. Try again.`);
+  const data = await refresh();
+  // 409 means someone else cleared it first, and 401 has already brought the key form back.
+  if (response?.ok || response?.status === 409 || response?.status === 401) return;
+  // The reply can be lost after the server cleared the gate: trust the list, not the reply.
+  if (data && !data.waiting.some(w => w.teamName === team.teamName && w.round === team.round)) return;
+  setClearError(response
+    ? `Could not clear the gate for ${team.teamName} (HTTP ${response.status}). Try again.`
+    : `Could not reach the server to clear the gate for ${team.teamName}. Try again.`);
 }
 
 form.addEventListener('submit', e => {
   e.preventDefault();
-  adminKey = String(new FormData(form).get('adminKey')).trim();
+  const typed = String(new FormData(form).get('adminKey')).trim();
+  if (!sendable(typed)) {
+    errorEl.textContent = 'That key has a character that cannot be sent. Type it again.';
+    errorEl.hidden = false;
+    return;
+  }
+  adminKey = typed;
   write(adminKey);
   form.reset();
   refresh();
