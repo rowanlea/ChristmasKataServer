@@ -5,7 +5,7 @@ internal static class Round2
     private static ScriptBuilder Start(Random rng)
     {
         var b = new ScriptBuilder().Size(Paint.Size);
-        Paint.Pattern(b, rng, rng.Next(20, 31));
+        Paint.HalfLit(b, rng);
         return b;
     }
 

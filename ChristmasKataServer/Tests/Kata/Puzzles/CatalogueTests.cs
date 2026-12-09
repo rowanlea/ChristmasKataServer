@@ -63,7 +63,7 @@ public class CatalogueTests
         var calls = 0;
         var puzzle = new Puzzle("1.1", "x", 1, 16, _ => ++calls == 1
             ? new ScriptBuilder().Size(16).RandomSet(new Random(1), 50).ToString()
-            : "SIZE 16\nSET 3 2 R\n");
+            : "SIZE 16\nFILL G\nSET 3 2 R\n");
 
         var challenge = new ChallengeGenerator(instructionBudget: 10).Generate(puzzle, new Random(1));
 
@@ -83,7 +83,7 @@ public class CatalogueTests
     [Test]
     public void Generator_returns_the_answer_of_an_accepted_script()
     {
-        var puzzle = new Puzzle("1.1", "x", 1, 16, _ => "SIZE 16\nSET 3 2 R\n");
+        var puzzle = new Puzzle("1.1", "x", 1, 16, _ => "SIZE 16\nFILL G\nSET 3 2 R\n");
 
         var challenge = new ChallengeGenerator().Generate(puzzle, new Random(1));
 

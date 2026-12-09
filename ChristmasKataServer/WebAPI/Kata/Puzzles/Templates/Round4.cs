@@ -7,9 +7,10 @@ internal static class Round4
         var b = new ScriptBuilder().Size(Paint.Size);
         foreach (var cell in Paint.DistinctCells(rng, rng.Next(3, 7))) Paint.Set(b, cell, Paint.Colour(rng));
         var colour = Paint.Colour(rng);
-        for (var run = rng.Next(3, 6); run > 0; run--)
+        for (var run = rng.Next(6, 9); run > 0; run--)
         {
-            for (var i = rng.Next(8, 11); i > 0; i--) b.Line($"SEQUENCE {colour}");
+            var lit = colour;
+            b.Repeat(rng.Next(9, 15), body => body.Line($"SEQUENCE {lit}"));
             colour = Paint.ColourOtherThan(rng, [colour]);
         }
         return b.ToString();
@@ -28,11 +29,14 @@ internal static class Round4
     public static string P43(Random rng)
     {
         var b = new ScriptBuilder().Size(Paint.Size);
-        for (var i = rng.Next(3, 7); i > 0; i--) Paint.RowLine(b, rng);
-        for (var block = rng.Next(2, 4); block > 0; block--)
+        // Each FALL empties the top two rows and both edges, so the tree is repainted between
+        // falls. Random colours make a fall that lands one place off show up on every bulb.
+        Paint.DenseSets(b, rng);
+        for (var block = 2; block > 0; block--)
         {
-            b.Repeat(rng.Next(2, 7), body => body.Line("FALL"));
-            for (var i = rng.Next(1, 4); i > 0; i--) Paint.SetLine(b, rng);
+            b.Repeat(rng.Next(1, 3), body => body.Line("FALL"));
+            for (var i = rng.Next(3, 6); i > 0; i--) b.Line($"ROW {rng.Next(1, 9)} {Paint.Colour(rng)}");
+            for (var i = rng.Next(4, 9); i > 0; i--) Paint.SetLine(b, rng);
         }
         return b.ToString();
     }
@@ -54,12 +58,12 @@ internal static class Round4
 
     private static string RandomStep(Random rng, string[] before)
     {
-        var step = rng.Next(5) switch
+        // No SEQUENCE: on a tree this full it lights a bulb or two, so a program without it would still pass.
+        var step = rng.Next(4) switch
         {
-            0 => $"SEQUENCE {Paint.Colour(rng)}",
-            1 => ChaseBlock(rng),
-            2 => "FALL",
-            3 => "ROTATE",
+            0 => ChaseBlock(rng),
+            1 => "FALL",
+            2 => "ROTATE",
             _ => "MIRROR",
         };
         return step == "FALL" && before.Count(s => s == "FALL") >= 2 ? ChaseBlock(rng) : step;

@@ -41,7 +41,13 @@ internal static class Paint
 
     public static void RowLine(ScriptBuilder b, Random rng) => b.Line($"ROW {rng.Next(4, Size)} {Colour(rng)}");
 
-    public static void SetLine(ScriptBuilder b, Random rng) => Set(b, Cell(rng), Colour(rng));
+    public static void SetLine(ScriptBuilder b, Random rng) => b.Line(SetText(rng));
+
+    public static string SetText(Random rng)
+    {
+        var (row, position) = Cell(rng);
+        return $"SET {row} {position} {Colour(rng)}";
+    }
 
     /// <summary>Dense, asymmetric painting: ROW and SET lines in random order.</summary>
     public static void Pattern(ScriptBuilder b, Random rng, int lines)
@@ -51,6 +57,12 @@ internal static class Paint
             if (rng.Next(100) < 40) RowLine(b, rng);
             else SetLine(b, rng);
         }
+    }
+
+    /// <summary>Random colours on well over half the bulbs, so a blank answer and a symmetric guess both score badly.</summary>
+    public static void HalfLit(ScriptBuilder b, Random rng)
+    {
+        foreach (var cell in DistinctCells(rng, rng.Next(75, 96))) Set(b, cell, Colour(rng));
     }
 
     /// <summary>Random colours on about 120 distinct bulbs: nearly every bulb lit, no uniform stripes.</summary>
