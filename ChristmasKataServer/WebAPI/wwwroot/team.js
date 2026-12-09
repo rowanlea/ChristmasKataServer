@@ -22,6 +22,8 @@ const PASS_PERCENT = nextUpEl.dataset.passPercent;
 let events = null;
 // Only the newest /progress request may render; an older reply is stale.
 let progressRequest = 0;
+// A team at a round gate is waiting for an organiser, not for its own submission.
+let waitingAtGate = false;
 
 function read(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -56,6 +58,7 @@ function setShows(unlocked) {
 function showForm(message) {
   progressRequest++;
   teamName = uniqueKey = null;
+  waitingAtGate = false;
   write(NAME_KEY, null);
   write(KEY_KEY, null);
   events?.close();
@@ -79,7 +82,7 @@ function setNextUp(progress) {
   const percent = progress.puzzles.find(p => p.id === progress.next)?.percent;
   const detail = document.createElement('span');
   detail.className = 'detail';
-  detail.textContent = [
+  detail.textContent = progress.notice ?? [
     `${row.querySelector('.size').textContent} rows`,
     percent == null ? 'no attempt yet' : `best ${percent}%`,
     `${PASS_PERCENT}% to pass`,
@@ -96,6 +99,7 @@ function render(progress) {
     const row = rowFor(puzzle.id);
     if (row) setCells(row, puzzle.status, puzzle.percent);
   }
+  waitingAtGate = Boolean(progress.notice);
   setNextUp(progress);
   setShows(progress.showsUnlocked);
 }
@@ -113,6 +117,9 @@ function listen() {
     try {
       if (JSON.parse(e.data).teamName === teamName) loadProgress();
     } catch { /* ignore a malformed event */ }
+  });
+  events.addEventListener('leaderboard', () => {
+    if (waitingAtGate) loadProgress();
   });
 }
 

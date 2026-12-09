@@ -8,15 +8,17 @@ namespace WebAPI.Service;
 public class CosmosParticipantRepository : IParticipantRepository
 {
     private readonly Container _container;
-    
-    public CosmosParticipantRepository(ICosmosDbClient client)
+    private readonly TimeProvider _time;
+
+    public CosmosParticipantRepository(ICosmosDbClient client, TimeProvider time)
     {
         _container = client.Container;
+        _time = time;
     }
     public Task<IEnumerable<Participant>> GetAllParticipants() => Query("SELECT * FROM c");
 
     public Task<IEnumerable<Participant>> GetScores() =>
-        Query("SELECT c.id, c.teamName, c.BestCorrect FROM c");
+        Query("SELECT c.id, c.teamName, c.BestCorrect, c.Gates FROM c");
 
     private async Task<IEnumerable<Participant>> Query(string query)
     {
@@ -84,7 +86,7 @@ public class CosmosParticipantRepository : IParticipantRepository
     public async Task<(Participant, ScoreUpdate)> RecordScore(string teamName, Puzzle puzzle, int correct)
     {
         ScoreUpdate? update = null;
-        var participant = await ReadModifyReplace(teamName, p => update = p.RecordScore(puzzle, correct));
+        var participant = await ReadModifyReplace(teamName, p => update = p.RecordScore(puzzle, correct, _time.GetUtcNow()));
         return (participant, update!);
     }
 
@@ -99,7 +101,29 @@ public class CosmosParticipantRepository : IParticipantRepository
         return first;
     }
 
-    private async Task<Participant> ReadModifyReplace(string teamName, Action<Participant> modify)
+    public async Task<bool> ClearGate(string teamName, int round)
+    {
+        if (!TeamNames.IsValid(teamName)) return false;
+        try
+        {
+            return (await ReadModifyReplaceIf(teamName, p => p.ClearGate(round, _time.GetUtcNow()))).Changed;
+        }
+        catch (CosmosException e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
+
+    private async Task<Participant> ReadModifyReplace(string teamName, Action<Participant> modify) =>
+        (await ReadModifyReplaceIf(teamName, p =>
+        {
+            modify(p);
+            return true;
+        })).Participant;
+
+    /// <summary>Writes only when <paramref name="modify"/> says it changed the team, so a refused change costs no write.</summary>
+    private async Task<(Participant Participant, bool Changed)> ReadModifyReplaceIf(
+        string teamName, Func<Participant, bool> modify)
     {
         const int attempts = 5;
         for (var attempt = 1; ; attempt++)
@@ -107,12 +131,12 @@ public class CosmosParticipantRepository : IParticipantRepository
             var key = new PartitionKey(teamName);
             var read = await _container.ReadItemAsync<Participant>(teamName, key);
             var participant = read.Resource;
-            modify(participant);
+            if (!modify(participant)) return (participant, false);
             try
             {
                 var written = await _container.ReplaceItemAsync(participant, teamName, key,
                     new ItemRequestOptions { IfMatchEtag = read.ETag });
-                return written.Resource;
+                return (written.Resource, true);
             }
             catch (CosmosException e) when (e.StatusCode == HttpStatusCode.PreconditionFailed && attempt < attempts)
             {

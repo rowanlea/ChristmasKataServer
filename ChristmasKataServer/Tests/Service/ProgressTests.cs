@@ -88,4 +88,41 @@ public class ProgressTests
 
         Assert.That(progress.Puzzles.Select(p => p.Id), Is.EqualTo(PuzzleCatalogue.All.Select(p => p.Id)));
     }
+
+    private static readonly (string, int)[] RoundOne = [("1.1", 136), ("1.2", 136), ("1.3", 136), ("1.4", 136)];
+
+    [Test]
+    public void A_team_waiting_at_a_gate_has_the_notice_and_the_next_round_locked()
+    {
+        var progress = Progress.Build(Team(RoundOne));
+
+        Assert.That(progress.Notice, Is.EqualTo(RoundGates.Notice(1)));
+        Assert.That(progress.Next, Is.EqualTo("2.1"));
+        Assert.That(For(progress, "1.4").Status, Is.EqualTo("passed"));
+        Assert.That(For(progress, "2.1").Status, Is.EqualTo("locked"));
+    }
+
+    [Test]
+    public void A_team_whose_gate_is_cleared_has_no_notice_and_the_next_round_current()
+    {
+        var team = Team(RoundOne);
+        team.ClearGate(1, DateTimeOffset.UnixEpoch);
+
+        var progress = Progress.Build(team);
+
+        Assert.That(progress.Notice, Is.Null);
+        Assert.That(For(progress, "2.1").Status, Is.EqualTo("current"));
+    }
+
+    [Test]
+    public void A_new_team_has_no_notice() => Assert.That(Progress.Build(Team()).Notice, Is.Null);
+
+    [Test]
+    public void A_team_with_two_gates_passed_before_gates_existed_is_told_about_the_puzzle_it_is_waiting_for()
+    {
+        var progress = Progress.Build(Team([.. RoundOne, ("2.1", 136), ("2.2", 136), ("2.3", 136), ("2.4", 136)]));
+
+        Assert.That(progress.Next, Is.EqualTo("3.1"));
+        Assert.That(progress.Notice, Is.EqualTo(RoundGates.Notice(2)));
+    }
 }

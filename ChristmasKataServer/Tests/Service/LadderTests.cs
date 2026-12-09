@@ -64,4 +64,12 @@ public class LadderTests
 
         Assert.That(Rung(ladder, "1.1").Teams.Select(t => t.TeamName), Is.EqualTo(new[] { "a", "b", "c" }));
     }
+
+    [Test]
+    public void A_team_waiting_at_a_gate_sits_on_the_level_it_is_waiting_to_start()
+    {
+        var ladder = Ladder.Build([Team("a", ("1.1", 136), ("1.2", 136), ("1.3", 136), ("1.4", 136))]);
+
+        Assert.That(Rung(ladder, "2.1").Teams.Select(t => t.TeamName), Is.EqualTo(new[] { "a" }));
+    }
 }

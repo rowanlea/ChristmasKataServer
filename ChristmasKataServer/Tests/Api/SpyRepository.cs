@@ -38,4 +38,6 @@ public sealed class SpyRepository(IParticipantRepository inner) : IParticipantRe
             : inner.RecordScore(teamName, puzzle, correct);
 
     public Task<bool> SaveShow(string teamName, Show show) => inner.SaveShow(teamName, show);
+
+    public Task<bool> ClearGate(string teamName, int round) => inner.ClearGate(teamName, round);
 }

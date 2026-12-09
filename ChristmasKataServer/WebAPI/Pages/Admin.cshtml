@@ -1,0 +1,58 @@
+@page "/admin"
+@model AdminModel
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Hack the Halls · organisers</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/team.css">
+  <link rel="stylesheet" href="/admin.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body data-key-header="@Model.KeyHeader">
+  <header class="top">
+    <h1>Hack the Halls</h1>
+    <span class="team-label">Organisers</span>
+    <button type="button" id="sign-out" class="toggle" hidden>Sign out</button>
+  </header>
+
+  <main>
+    <p id="status" class="error" role="status" hidden></p>
+
+    <form id="key-form" class="panel credentials" hidden>
+      <h2>Organiser key</h2>
+      <p class="hint">This tab remembers the key until you close it or sign out. Do not type it on a team's laptop.</p>
+      <label>Key <input name="adminKey" type="password" autocomplete="current-password" required></label>
+      <p id="key-error" class="error" role="alert" hidden></p>
+      <button type="submit">Open</button>
+    </form>
+
+    <section id="waiting-section" class="panel" aria-labelledby="waiting-title" hidden>
+      <h2 id="waiting-title">Waiting at gate</h2>
+      <p id="clear-error" class="error" role="alert" hidden></p>
+      <p id="waiting-empty" class="hint">No team is waiting</p>
+      <table id="waiting" class="puzzles" hidden>
+        <thead>
+          <tr><th scope="col">Team</th><th scope="col">Finished</th><th scope="col">Unlocks</th><th scope="col">Waiting</th><th scope="col"><span class="visually-hidden">Action</span></th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="teams-section" class="panel" aria-labelledby="teams-title" hidden>
+      <h2 id="teams-title">All teams</h2>
+      <p id="teams-empty" class="hint">No team has registered</p>
+      <table id="teams" class="puzzles" hidden>
+        <thead>
+          <tr><th scope="col">Team</th><th scope="col">On puzzle</th><th scope="col">Gates cleared</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

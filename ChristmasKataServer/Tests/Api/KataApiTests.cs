@@ -543,4 +543,109 @@ public class KataApiTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
+
+    private const string RoundOneNotice = "Round 1 done. Explain your solution to an organiser to unlock 2.1.";
+
+    private IParticipantRepository Repository => _factory.Services.GetRequiredService<IParticipantRepository>();
+
+    private async Task PassRoundOne()
+    {
+        foreach (var puzzle in WebAPI.Kata.Puzzles.PuzzleCatalogue.InRound(1))
+            await Repository.RecordScore("team-07", puzzle, 136);
+    }
+
+    [Test]
+    public async Task Passing_a_gate_puzzle_scores_and_returns_the_notice()
+    {
+        await _factory.UnlockThrough("team-07", "1.3");
+        KnownAnswerIsTree16Cycle();
+        var challenge = await Issue(_team, "1.4");
+
+        var result = await Json(await Submit(_team, challenge, Fixture("tree-16-cycle.png")));
+
+        Assert.That(result.GetProperty("points").GetInt32(), Is.EqualTo(100));
+        Assert.That(result.GetProperty("unlocked").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(result.GetProperty("notice").GetString(), Is.EqualTo(RoundOneNotice));
+        Assert.That(await BestFor("team-07", "1.4"), Is.EqualTo(136));
+    }
+
+    [Test]
+    public async Task A_submission_inside_a_round_has_a_null_notice()
+    {
+        KnownAnswerIsTree16Cycle();
+        var challenge = await Issue(_team, "1.1");
+
+        var result = await Json(await Submit(_team, challenge, Fixture("tree-16-cycle.png")));
+
+        Assert.That(result.GetProperty("notice").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(result.GetProperty("unlocked").GetString(), Is.EqualTo("1.2"));
+    }
+
+    [Test]
+    public async Task Fetching_the_next_round_before_the_gate_is_cleared_is_403_with_the_notice()
+    {
+        await PassRoundOne();
+
+        var response = await _team.PostAsync("/puzzles/2.1/challenges", null);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That((await Json(response)).GetProperty("error").GetString(), Is.EqualTo(RoundOneNotice));
+    }
+
+    [Test]
+    public async Task Fetching_the_next_round_after_the_gate_is_cleared_is_201()
+    {
+        await PassRoundOne();
+        await Repository.ClearGate("team-07", 1);
+
+        var challenge = await Issue(_team, "2.1");
+
+        Assert.That(challenge.GetProperty("puzzle").GetString(), Is.EqualTo("2.1"));
+    }
+
+    [Test]
+    public async Task A_locked_puzzle_inside_a_round_keeps_the_pass_mark_message()
+    {
+        var response = await _team.PostAsync("/puzzles/1.2/challenges", null);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That((await Json(response)).GetProperty("error").GetString(), Is.EqualTo("puzzle 1.2 is locked: reach 80% on 1.1 first"));
+    }
+
+    [Test]
+    public async Task The_next_round_before_the_gate_puzzle_is_passed_keeps_the_pass_mark_message()
+    {
+        var response = await _team.PostAsync("/puzzles/2.1/challenges", null);
+
+        Assert.That((await Json(response)).GetProperty("error").GetString(), Is.EqualTo("puzzle 2.1 is locked: reach 80% on 1.4 first"));
+    }
+
+    [Test]
+    public async Task Progress_carries_the_notice_while_waiting_at_a_gate()
+    {
+        await PassRoundOne();
+
+        var waiting = await Json(await _team.GetAsync("/progress"));
+        await Repository.ClearGate("team-07", 1);
+        var cleared = await Json(await _team.GetAsync("/progress"));
+
+        Assert.That(waiting.GetProperty("notice").GetString(), Is.EqualTo(RoundOneNotice));
+        Assert.That(waiting.GetProperty("next").GetString(), Is.EqualTo("2.1"));
+        Assert.That(cleared.GetProperty("notice").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [Test]
+    public async Task A_team_with_two_gates_passed_before_gates_existed_is_told_to_see_an_organiser()
+    {
+        var stored = _factory.Services.GetRequiredService<ParticipantRepository>();
+        foreach (var puzzle in WebAPI.Kata.Puzzles.PuzzleCatalogue.InRound(1)
+                     .Concat(WebAPI.Kata.Puzzles.PuzzleCatalogue.InRound(2)))
+            await stored.RecordScore("team-07", puzzle, 136);
+
+        var response = await _team.PostAsync("/puzzles/3.1/challenges", null);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That((await Json(response)).GetProperty("error").GetString(),
+            Is.EqualTo("Round 2 done. Explain your solution to an organiser to unlock 3.1."));
+    }
 }
