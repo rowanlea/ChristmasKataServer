@@ -3,8 +3,9 @@ using WebAPI.Kata.Puzzles;
 
 namespace WebAPI.Service;
 
-public class ParticipantRepository : IParticipantRepository
+public class ParticipantRepository(TimeProvider? time = null) : IParticipantRepository
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, Participant> _participants = new();
     private readonly ConcurrentDictionary<string, object> _locks = new();
 
@@ -21,6 +22,7 @@ public class ParticipantRepository : IParticipantRepository
                 Id = p.Id,
                 TeamName = p.TeamName,
                 BestCorrect = p.BestCorrect,
+                Gates = p.Gates,
             })
             .ToList());
     }
@@ -59,7 +61,7 @@ public class ParticipantRepository : IParticipantRepository
         var participant = Require(teamName);
         lock (_locks.GetOrAdd(teamName, _ => new object()))
         {
-            var update = participant.RecordScore(puzzle, correct);
+            var update = participant.RecordScore(puzzle, correct, _time.GetUtcNow());
             return Task.FromResult((Copy(participant), update));
         }
     }
@@ -75,6 +77,15 @@ public class ParticipantRepository : IParticipantRepository
         }
     }
 
+    public Task<bool> ClearGate(string teamName, int round)
+    {
+        if (!_participants.TryGetValue(teamName, out var participant)) return Task.FromResult(false);
+        lock (_locks.GetOrAdd(teamName, _ => new object()))
+        {
+            return Task.FromResult(participant.ClearGate(round, _time.GetUtcNow()));
+        }
+    }
+
     private Participant? Snapshot(string teamName)
     {
         if (!_participants.TryGetValue(teamName, out var participant)) return null;
@@ -87,6 +98,7 @@ public class ParticipantRepository : IParticipantRepository
     private static Participant Copy(Participant p) => p with
     {
         BestCorrect = new Dictionary<string, int>(p.BestCorrect),
+        Gates = new Dictionary<string, Gate>(p.Gates),
     };
 
     private Participant Require(string teamName) =>

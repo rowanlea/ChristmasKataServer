@@ -97,4 +97,12 @@ public class TeamPageTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
     }
+
+    [Test]
+    public async Task Team_script_shows_the_gate_notice()
+    {
+        var script = await _client.GetStringAsync("/team.js");
+
+        Assert.That(script, Does.Contain("progress.notice"));
+    }
 }

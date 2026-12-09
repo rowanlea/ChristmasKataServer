@@ -52,7 +52,7 @@ public class CosmosIntegrationTests
     public async Task CreateDatabase()
     {
         _client = new EmulatorClient("hth-" + Guid.NewGuid().ToString("N")[..8]);
-        await new CosmosParticipantRepository(_client).EnsureCreated();
+        await new CosmosParticipantRepository(_client, TimeProvider.System).EnsureCreated();
         _challenges = new CosmosChallengeStore(_client, TimeProvider.System);
         _feed = new CosmosFeedStore(_client, TimeProvider.System, NullLogger<CosmosFeedStore>.Instance);
         await _challenges.EnsureCreated();
@@ -81,6 +81,26 @@ public class CosmosIntegrationTests
             if (taken.Count == count) break;
         }
         return taken;
+    }
+
+    [Test]
+    public async Task Cleared_gate_round_trips_and_shows_in_scores()
+    {
+        var repository = new CosmosParticipantRepository(_client, TimeProvider.System);
+        await repository.Create("gate-team");
+        foreach (var puzzle in PuzzleCatalogue.InRound(1)) await repository.RecordScore("gate-team", puzzle, 136);
+
+        Assert.That(await repository.ClearGate("gate-team", 2), Is.False);
+        Assert.That(await repository.ClearGate("nobody", 1), Is.False);
+        Assert.That(await repository.ClearGate("gate-team", 1), Is.True);
+        Assert.That(await repository.ClearGate("gate-team", 1), Is.False);
+
+        var stored = (await repository.GetParticipantBy("gate-team"))!;
+        Assert.That(stored.Gates["1"].ReachedAt, Is.Not.Null);
+        Assert.That(stored.Gates["1"].ClearedAt, Is.Not.Null);
+        Assert.That(stored.IsUnlocked(PuzzleCatalogue.Find("2.1")!), Is.True);
+        var score = (await repository.GetScores()).Single(p => p.TeamName == "gate-team");
+        Assert.That(score.Gates["1"].ClearedAt, Is.Not.Null);
     }
 
     [Test]

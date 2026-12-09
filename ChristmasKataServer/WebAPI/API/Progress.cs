@@ -6,7 +6,8 @@ namespace WebAPI.API;
 
 public sealed record PuzzleProgress(string Id, string Status, int? Percent);
 
-public sealed record TeamProgress(string TeamName, string Next, bool ShowsUnlocked, List<PuzzleProgress> Puzzles);
+/// <param name="Notice">What the team must do before its next puzzle opens, or null when nothing is asked of it.</param>
+public sealed record TeamProgress(string TeamName, string Next, bool ShowsUnlocked, List<PuzzleProgress> Puzzles, string? Notice);
 
 public static class Progress
 {
@@ -24,6 +25,7 @@ public static class Progress
         }).ToList();
 
         var next = puzzles.FirstOrDefault(p => p.Status != "passed")?.Id ?? Ladder.Santa;
-        return new TeamProgress(participant.TeamName, next, participant.MayShow, puzzles);
+        var notice = participant.WaitingAtGate is { } round ? RoundGates.Notice(round) : null;
+        return new TeamProgress(participant.TeamName, next, participant.MayShow, puzzles, notice);
     }
 }

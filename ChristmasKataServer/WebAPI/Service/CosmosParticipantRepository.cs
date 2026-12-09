@@ -8,15 +8,17 @@ namespace WebAPI.Service;
 public class CosmosParticipantRepository : IParticipantRepository
 {
     private readonly Container _container;
-    
-    public CosmosParticipantRepository(ICosmosDbClient client)
+    private readonly TimeProvider _time;
+
+    public CosmosParticipantRepository(ICosmosDbClient client, TimeProvider time)
     {
         _container = client.Container;
+        _time = time;
     }
     public Task<IEnumerable<Participant>> GetAllParticipants() => Query("SELECT * FROM c");
 
     public Task<IEnumerable<Participant>> GetScores() =>
-        Query("SELECT c.id, c.teamName, c.BestCorrect FROM c");
+        Query("SELECT c.id, c.teamName, c.BestCorrect, c.Gates FROM c");
 
     private async Task<IEnumerable<Participant>> Query(string query)
     {
@@ -84,7 +86,7 @@ public class CosmosParticipantRepository : IParticipantRepository
     public async Task<(Participant, ScoreUpdate)> RecordScore(string teamName, Puzzle puzzle, int correct)
     {
         ScoreUpdate? update = null;
-        var participant = await ReadModifyReplace(teamName, p => update = p.RecordScore(puzzle, correct));
+        var participant = await ReadModifyReplace(teamName, p => update = p.RecordScore(puzzle, correct, _time.GetUtcNow()));
         return (participant, update!);
     }
 
@@ -97,6 +99,14 @@ public class CosmosParticipantRepository : IParticipantRepository
             p.Show = show;
         });
         return first;
+    }
+
+    public async Task<bool> ClearGate(string teamName, int round)
+    {
+        if (await GetParticipantBy(teamName) is null) return false;
+        var cleared = false;
+        await ReadModifyReplace(teamName, p => cleared = p.ClearGate(round, _time.GetUtcNow()));
+        return cleared;
     }
 
     private async Task<Participant> ReadModifyReplace(string teamName, Action<Participant> modify)

@@ -105,6 +105,7 @@ app.MapGet("/register/{teamName}", async (
 app.MapKataEndpoints();
 app.MapFeedEndpoints();
 app.MapShowEndpoints();
+app.MapAdminEndpoints();
 app.MapRazorPages().WithMetadata(new SkipTeamValidationAttribute());
 
 app.Run();

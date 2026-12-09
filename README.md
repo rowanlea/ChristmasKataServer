@@ -30,8 +30,9 @@ Any key can be set in `appsettings*.json`, user secrets, or an environment varia
 | `Storage:Provider` | `Storage__Provider` | `Cosmos` (default) or `InMemory` |
 | `accountEndpoint` | `accountEndpoint` | Cosmos account endpoint (Cosmos only) |
 | `accountKey` | `accountKey` | Cosmos account key (Cosmos only, secret) |
+| `Admin:Key` | `Admin__Key` | Organiser key for `/admin` (secret). Use a long random value. Admin is off when unset |
 
-Never commit a real Cosmos key.
+Never commit a real Cosmos key or organiser key.
 
 Cosmos data lives in database `ChristmasKataServer`, in containers `participants`, `challenges` and `feed`. The server creates them if missing.
 
@@ -56,6 +57,7 @@ For Cosmos, replace `Storage__Provider` with `-e accountEndpoint=... -e accountK
   - everything in `christmas-2025/internal/art/assets/` to `ChristmasKataServer/WebAPI/wwwroot/art/`
 
   The two are byte-identical at the time of writing. Check with `diff` before the event.
+- [ ] Set `Admin__Key` on the container app, and check that `/admin` opens with it.
 - [ ] Run the dry run: register a team, get full marks on a puzzle, check it appears on the scoreboard, then restart the server and check nothing replays. Check that "Hide leaderboard" and "Show leaderboard" on the scoreboard hide and bring back the standings.
 - [ ] Empty all three containers again after the dry run.
 
@@ -67,6 +69,20 @@ Organisers reset the server by hand, in this order:
 2. Restart the container app (Container App, Revisions and replicas, Restart; or `az containerapp revision restart`). The server caches the leaderboard in memory and only creates containers at startup, so without a restart it serves errors and old standings. On start it recreates the empty containers.
 
 Open scoreboard pages reconnect by themselves after the restart. Teams from the old event must register again, so players need a fresh `hth login <team>`.
+
+## Round gates
+
+The last puzzle of each of rounds 1 to 6 is a gate: 1.4, 2.4, 3.4, 4.4, 5.3 and 6.3. A team that passes a gate puzzle keeps its score, but the next round stays locked until the team has explained its solution to an organiser. AI tools are allowed; the gate checks that a team understands what it submitted.
+
+The team page and `hth` both tell a waiting team to see an organiser. To release a team:
+
+1. Open `/admin` and type the organiser key. The browser remembers it.
+2. "Waiting at gate" lists the teams to see, longest wait first.
+3. Hear the team out, then press "Clear gate" for that team and confirm.
+
+A cleared gate cannot be undone from the page. The time a team reached each gate and the time it was cleared are kept in `Gates` on the team's document in `participants`.
+
+With no `Admin__Key` set, `/admin` answers 404 and no gate can be cleared, so teams stop at the end of round 1.
 
 ## Running more than one instance
 

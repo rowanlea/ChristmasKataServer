@@ -49,7 +49,9 @@ public static class KataEndpoints
                 {
                     var previous = PuzzleCatalogue.Previous(found)!;
                     return Bodies.Error(StatusCodes.Status403Forbidden,
-                        $"puzzle {found.Id} is locked: reach {Points.PassPercent}% on {previous.Id} first");
+                        participant.WaitingAtGate == previous.Round && previous.Round != found.Round
+                            ? RoundGates.Notice(previous.Round)
+                            : $"puzzle {found.Id} is locked: reach {Points.PassPercent}% on {previous.Id} first");
                 }
 
                 var generated = generator.Generate(found, Random.Shared);
@@ -149,6 +151,7 @@ public static class KataEndpoints
                     points = Points.For(correct, bulbCount),
                     bestPoints = update.BestPoints,
                     unlocked = update.Unlocked?.Id,
+                    notice = update.Notice,
                 });
             })
             .WithMetadata(new RequestSizeLimitAttribute(MaxPngBytes))

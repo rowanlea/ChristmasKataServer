@@ -1,0 +1,41 @@
+/* Organiser page: only what team.css does not already give. */
+
+.puzzles .team {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.puzzles .action {
+  text-align: right;
+}
+
+.clear {
+  font: inherit;
+  font-weight: 700;
+  color: var(--night);
+  background: var(--holly);
+  border: 0;
+  border-radius: 0.4rem;
+  padding: 0.35rem 0.9rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.clear:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.clear:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

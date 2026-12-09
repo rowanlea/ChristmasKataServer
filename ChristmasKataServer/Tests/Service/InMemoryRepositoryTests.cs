@@ -94,4 +94,61 @@ public class InMemoryRepositoryTests
         Assert.That(score.Show, Is.Null);
         Assert.That(score.UserSecret, Is.Empty);
     }
+
+    private static readonly DateTimeOffset Start = new(2026, 12, 10, 19, 0, 0, TimeSpan.Zero);
+
+    private static async Task<ParticipantRepository> TeamPastRoundOne(TimeProvider? time = null)
+    {
+        var repo = new ParticipantRepository(time);
+        await repo.Create("team");
+        foreach (var puzzle in PuzzleCatalogue.InRound(1)) await repo.RecordScore("team", puzzle, 136);
+        return repo;
+    }
+
+    [Test]
+    public async Task ClearGate_unlocks_the_next_round_once()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Start);
+        var repo = await TeamPastRoundOne(time);
+        time.Advance(TimeSpan.FromMinutes(4));
+
+        Assert.That(await repo.ClearGate("team", 1), Is.True);
+
+        var team = (await repo.GetParticipantBy("team"))!;
+        Assert.That(team.IsUnlocked(PuzzleCatalogue.Find("2.1")!), Is.True);
+        Assert.That(team.Gates["1"], Is.EqualTo(new Gate(Start, Start.AddMinutes(4))));
+        Assert.That(await repo.ClearGate("team", 1), Is.False);
+    }
+
+    [Test]
+    public async Task ClearGate_is_false_for_an_unknown_team()
+    {
+        var repo = new ParticipantRepository();
+
+        Assert.That(await repo.ClearGate("nobody", 1), Is.False);
+    }
+
+    [Test]
+    public async Task Scores_carry_gates()
+    {
+        var repo = await TeamPastRoundOne();
+
+        var team = (await repo.GetScores()).Single();
+
+        Assert.That(team.WaitingAtGate, Is.EqualTo(1));
+        Assert.That(team.UserSecret, Is.Empty);
+    }
+
+    [Test]
+    public async Task A_snapshot_does_not_share_gates_with_the_stored_team()
+    {
+        var repo = await TeamPastRoundOne();
+
+        var snapshot = (await repo.GetParticipantBy("team"))!;
+        snapshot.ClearGate(1, Start);
+        var scores = (await repo.GetScores()).Single();
+        scores.ClearGate(1, Start);
+
+        Assert.That((await repo.GetParticipantBy("team"))!.WaitingAtGate, Is.EqualTo(1));
+    }
 }
