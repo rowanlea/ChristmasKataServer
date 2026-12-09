@@ -215,14 +215,14 @@ The evening has 23 puzzles in seven rounds, numbered by round and puzzle. Every 
 
 ### Round 1: Lights On
 
-Short scripts of up to 40 lines, which pairs can score before the emulator is finished.
+Scripts of up to 100 lines, which pairs can score before the emulator is finished.
 
 | Puzzle | Name | Script | Catches |
 | --- | --- | --- | --- |
-| 1.1 | Paint by Numbers | 30 random `SET` lines | Answer-line order |
-| 1.2 | Fill Your Boots | `FILL`, then `ROW` and `SET` lines overwriting it | Row lengths and overwrite order |
-| 1.3 | Turn of Events | 20 `SET` lines, then one `ROTATE` | Which corner the star goes to |
-| 1.4 | Looking Glass | 20 `SET` lines, then one `MIRROR` | The mirror formula, especially on the middle bulb of rows with an odd number of bulbs |
+| 1.1 | Paint by Numbers | About 85 random `SET` lines | Answer-line order |
+| 1.2 | Fill Your Boots | `FILL`, then long `ROW` lines and `SET` lines painting over it | Row lengths and overwrite order |
+| 1.3 | Turn of Events | About 85 `SET` lines, then one `ROTATE` | Which corner the star goes to |
+| 1.4 | Looking Glass | About 85 `SET` lines, then one `MIRROR` | The mirror formula, especially on the middle bulb of rows with an odd number of bulbs |
 
 ### Round 2: Order, Order
 
@@ -252,7 +252,7 @@ MIRROR
 
 | Puzzle | Name | Script | Catches |
 | --- | --- | --- | --- |
-| 3.1 | Growing Pains | A few seeds, then `GROW` up to six times in one colour | In-place updates, which flood a row in a single pass |
+| 3.1 | Growing Pains | A few seeds, then `GROW` up to seven times in one colour | In-place updates, which flood a row in a single pass |
 | 3.2 | Turf War | Seeds in two colours, with `GROW R` and `GROW G` alternating | Contested bulbs, which go to whichever colour grows first |
 | 3.3 | Cornered | Seeds on the corners, with `GROW` and `ROTATE` interleaved | Neighbour bounds at corners and along the bottom row |
 | 3.4 | Change of Heart | Seeds, then `REPEAT` over `CYCLE` and `GROW R` | The colour that grows changes every pass, and Off bulbs never cycle |
@@ -275,10 +275,10 @@ The three patterns, which all follow the wiring rather than the answer-line orde
 
 | Puzzle | Name | Script | Catches |
 | --- | --- | --- | --- |
-| 4.1 | Switched On | Seeds, then `SEQUENCE` up to 60 times, changing colour between runs | Following the answer-line order instead of the wiring |
+| 4.1 | Switched On | Seeds, then `REPEAT` blocks of `SEQUENCE`, up to 110 in all, changing colour between blocks | Following the answer-line order instead of the wiring |
 | 4.2 | Chasing Tail | A pattern, then `CHASE` up to 200 times | The change of direction on each row, and the wrap from the last bulb back to the star |
-| 4.3 | Falling Star | Painted rows, then `FALL` repeated, with `SET` lines between | Dropping one row instead of two, and states lost off the bottom |
-| 4.4 | Light Show | All three patterns mixed with `ROTATE` and `MIRROR` | Treating the wiring as attached to states rather than positions |
+| 4.3 | Falling Star | A pattern, then `FALL` up to four times, with `ROW` and `SET` lines repainting between | Dropping one row instead of two, and states lost off the bottom |
+| 4.4 | Light Show | `CHASE` and `FALL` mixed with `ROTATE` and `MIRROR` | Treating the wiring as attached to states rather than positions |
 
 ```
 SIZE 16

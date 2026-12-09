@@ -4,6 +4,8 @@ public static class GenerationChecks
 {
     private const double MaxSimilarity = 0.60;
     private const double MaxAllKSimilarity = 0.10;
+    private const double MaxBlankSimilarity = 0.50;
+    private const int LastRoundThatTeachesInstructions = 4;
     private const long MaxBruteForceInstructions = 200_000;
     private const int MinFalseStartPrePeriod = 20;
 
@@ -12,7 +14,12 @@ public static class GenerationChecks
         var failures = new List<string>();
         var answer = result.Final;
 
-        if (IsAllOff(answer)) failures.Add("final tree drains to empty (all-K)");
+        // The pass mark is 80%, so a program that prints nothing but K must stay well short of it.
+        if (Similarity(answer, new Tree(answer.Size)) >= MaxBlankSimilarity)
+            failures.Add("blank tree scores 50% or more");
+
+        if (puzzle.Round <= LastRoundThatTeachesInstructions)
+            failures.AddRange(IgnoredInstructionFailures(script, answer));
 
         if (Contains<Rotate>(script.Body)
             && WrongRunSimilarity(puzzle, answer, Rerun(script, Quirks.CounterClockwiseRotate)) >= MaxSimilarity)
@@ -90,7 +97,32 @@ public static class GenerationChecks
         return false;
     }
 
-    private static bool IsAllOff(Tree tree) => tree.ToAnswerLine().All(c => c == 'K');
+    /// <summary>
+    /// A team passes a puzzle without writing an instruction when leaving it out barely changes the answer.
+    /// SET is not judged: every puzzle paints with it, and the blank tree check covers a program without it.
+    /// ROW and FILL are judged only where nothing else happens, because elsewhere they just set the scene.
+    /// </summary>
+    private static IEnumerable<string> IgnoredInstructionFailures(Script script, Tree answer)
+    {
+        var kinds = Kinds(script.Body).Distinct().Where(k => k != typeof(Set) && k != typeof(Repeat)).ToList();
+        if (kinds.Any(k => !IsPaint(k))) kinds.RemoveAll(IsPaint);
+        foreach (var kind in kinds)
+        {
+            var without = new Emulator().Run(script with { Body = Without(script.Body, kind) }).Final;
+            if (Similarity(answer, without) >= MaxSimilarity)
+                yield return $"ignoring {kind.Name.ToUpperInvariant()} scores 60% or more";
+        }
+    }
+
+    private static bool IsPaint(Type kind) => kind == typeof(Row) || kind == typeof(Fill);
+
+    private static IEnumerable<Type> Kinds(IReadOnlyList<Instruction> body) =>
+        body.SelectMany(i => i is Repeat r ? Kinds(r.Body).Append(typeof(Repeat)) : [i.GetType()]);
+
+    private static IReadOnlyList<Instruction> Without(IReadOnlyList<Instruction> body, Type kind) =>
+        body.Where(i => i.GetType() != kind)
+            .Select(i => i is Repeat r ? r with { Body = Without(r.Body, kind) } : i)
+            .ToList();
 
     private static Tree Rerun(Script script, Quirks quirks) =>
         new Emulator(new EmulatorOptions(quirks)).Run(script).Final;

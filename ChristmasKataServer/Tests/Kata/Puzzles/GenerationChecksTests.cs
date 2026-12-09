@@ -12,7 +12,7 @@ public class GenerationChecksTests
         return GenerationChecks.Failures(PuzzleCatalogue.Find(id)!, parsed, result);
     }
 
-    private static readonly string Pattern = new ScriptBuilder().Size(16).RandomSet(new Random(7), 120).ToString();
+    private static readonly string Pattern = new ScriptBuilder().Size(16).RandomSet(new Random(7), 300).ToString();
 
     [Test]
     public void Symmetric_rotation_fails_wrong_rotation()
@@ -42,13 +42,15 @@ public class GenerationChecksTests
     [Test]
     public void Empty_final_tree_fails()
     {
-        Assert.That(Check("1.1", "SIZE 16\nFILL R\nFILL K\n"), Has.Some.Contains("drains to empty"));
+        Assert.That(Check("1.1", "SIZE 16\nFILL R\nFILL K\n"), Has.Some.Contains("blank tree scores 50% or more"));
     }
 
     [Test]
     public void Round_4_chase_script_must_differ_a_lot_under_answer_order_wiring()
     {
-        Assert.That(Check("4.2", Pattern + "REPEAT 3\nCHASE\nEND\n"), Has.Some.Contains("answer-order wiring"));
+        var sparse = new ScriptBuilder().Size(16).RandomSet(new Random(7), 120).ToString();
+
+        Assert.That(Check("4.2", sparse + "REPEAT 3\nCHASE\nEND\n"), Has.Some.Contains("answer-order wiring"));
         Assert.That(Check("4.2", Pattern + "REPEAT 37\nCHASE\nEND\n"), Is.Empty);
     }
 
@@ -56,13 +58,13 @@ public class GenerationChecksTests
     public void Round_4_sequence_script_must_differ_under_answer_order_wiring()
     {
         Assert.That(Check("4.1", "SIZE 16\nFILL R\nSEQUENCE G\n"), Has.Some.Contains("answer-order wiring"));
-        Assert.That(Check("4.1", "SIZE 16\nSET 15 0 R\nSEQUENCE G\nSEQUENCE G\nSEQUENCE B\nSEQUENCE B\nSEQUENCE W\n"), Is.Empty);
+        Assert.That(Check("4.1", "SIZE 16\nSET 15 0 R\nSEQUENCE G\nSEQUENCE G\nSEQUENCE B\nSEQUENCE B\nSEQUENCE W\n"), Has.None.Contains("wiring"));
     }
 
     [Test]
     public void Round_4_fall_only_script_skips_the_wiring_check()
     {
-        Assert.That(Check("4.3", "SIZE 16\nROW 3 R\nROW 9 G\nFALL\n"), Is.Empty);
+        Assert.That(Check("4.3", "SIZE 16\nROW 3 R\nROW 9 G\nFALL\n"), Has.None.Contains("wiring"));
     }
 
     [Test]
@@ -175,5 +177,74 @@ public class GenerationChecksTests
         var emulator = new Emulator(new EmulatorOptions(DetectCycles: false, InstructionBudget: 1000));
 
         Assert.Throws<InstructionBudgetExceededException>(() => emulator.Run(script));
+    }
+
+    private static string Sets(int count)
+    {
+        var b = new ScriptBuilder().Size(16);
+        var done = 0;
+        for (var row = 15; row >= 0 && done < count; row--)
+            for (var p = 0; p <= row && done < count; p++, done++)
+                b.Line($"SET {row} {p} {"RGBW"[(row + 2 * p) % 4]}");
+        return b.ToString();
+    }
+
+    [Test]
+    public void A_tree_left_half_off_fails_because_printing_nothing_but_K_scores_too_well()
+    {
+        Assert.That(Check("1.1", Sets(68)), Has.Some.Contains("blank tree scores 50% or more"));
+        Assert.That(Check("1.1", Sets(69)), Has.None.Contains("blank tree"));
+    }
+
+    [Test]
+    public void The_event_day_1_1_script_of_30_sets_fails()
+    {
+        Assert.That(Check("1.1", Sets(30)), Has.Some.Contains("blank tree scores 50% or more"));
+    }
+
+    [Test]
+    public void An_instruction_that_barely_changes_the_answer_fails()
+    {
+        var failures = Check("3.1", Sets(100) + "GROW R\n");
+
+        Assert.That(failures, Has.Some.EqualTo("ignoring GROW scores 60% or more"));
+    }
+
+    [Test]
+    public void An_instruction_that_shapes_most_of_the_answer_passes()
+    {
+        var script = "SIZE 16\nSET 5 2 R\nSET 12 9 R\nSET 14 1 R\n" + string.Concat(Enumerable.Repeat("GROW R\n", 6));
+
+        Assert.That(Check("3.1", script), Has.None.Contains("ignoring"));
+    }
+
+    [Test]
+    public void An_instruction_inside_a_loop_is_ignored_there_too()
+    {
+        var failures = Check("3.4", Sets(100) + "REPEAT 4\nCYCLE\nEND\n");
+
+        Assert.That(failures, Has.Some.EqualTo("ignoring CYCLE scores 60% or more"));
+    }
+
+    [Test]
+    public void Each_instruction_is_judged_on_its_own()
+    {
+        var failures = Check("1.2", "SIZE 16\nFILL R\nROW 15 G\n");
+
+        Assert.That(failures, Has.Some.EqualTo("ignoring ROW scores 60% or more"));
+        Assert.That(failures, Has.None.EqualTo("ignoring FILL scores 60% or more"));
+    }
+
+    [Test]
+    public void Set_is_not_judged_because_the_blank_tree_check_covers_it()
+    {
+        Assert.That(Check("1.2", "SIZE 16\nFILL R\nSET 0 0 G\n"), Has.None.Contains("ignoring SET"));
+    }
+
+    [TestCase("5.3")]
+    [TestCase("6.1")]
+    public void Later_rounds_test_scale_so_single_instructions_are_not_judged(string id)
+    {
+        Assert.That(Check(id, Sets(100) + "GROW R\n"), Has.None.Contains("ignoring"));
     }
 }

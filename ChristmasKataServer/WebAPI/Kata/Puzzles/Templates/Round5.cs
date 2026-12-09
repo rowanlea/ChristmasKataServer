@@ -27,7 +27,7 @@ internal static class Round5
         if (roll < 4) return $"ROW {rng.Next(Paint.Size)} {Paint.Colour(rng)}";
         return roll switch
         {
-            < 40 => SetText(rng),
+            < 40 => Paint.SetText(rng),
             < 50 => "ROTATE",
             < 58 => "MIRROR",
             < 68 => $"GROW {Paint.Colour(rng)}",
@@ -36,12 +36,6 @@ internal static class Round5
             < 90 => "CHASE",
             _ => "FALL",
         };
-    }
-
-    private static string SetText(Random rng)
-    {
-        var (row, position) = Paint.Cell(rng);
-        return $"SET {row} {position} {Paint.Colour(rng)}";
     }
 
     private const long MaxWork = 100_000;
@@ -82,7 +76,7 @@ internal static class Round5
         {
             b.Line(rng.Next(9) switch
             {
-                0 => SetText(rng),
+                0 => Paint.SetText(rng),
                 1 => $"ROW {rng.Next(Paint.Size)} {Paint.Colour(rng)}",
                 2 => "ROTATE",
                 3 => "MIRROR",
