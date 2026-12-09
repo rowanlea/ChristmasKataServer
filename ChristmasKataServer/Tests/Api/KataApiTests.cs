@@ -633,4 +633,19 @@ public class KataApiTests
         Assert.That(waiting.GetProperty("next").GetString(), Is.EqualTo("2.1"));
         Assert.That(cleared.GetProperty("notice").ValueKind, Is.EqualTo(JsonValueKind.Null));
     }
+
+    [Test]
+    public async Task A_team_with_two_gates_passed_before_gates_existed_is_told_to_see_an_organiser()
+    {
+        var stored = _factory.Services.GetRequiredService<ParticipantRepository>();
+        foreach (var puzzle in WebAPI.Kata.Puzzles.PuzzleCatalogue.InRound(1)
+                     .Concat(WebAPI.Kata.Puzzles.PuzzleCatalogue.InRound(2)))
+            await stored.RecordScore("team-07", puzzle, 136);
+
+        var response = await _team.PostAsync("/puzzles/3.1/challenges", null);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That((await Json(response)).GetProperty("error").GetString(),
+            Is.EqualTo("Round 2 done. Explain your solution to an organiser to unlock 3.1."));
+    }
 }

@@ -231,4 +231,16 @@ public class AdminApiTests
 
         Assert.That(_factory.FeedStore.Appended.OfType<TeamsChanged>().Count(), Is.EqualTo(before + 1));
     }
+
+    [Test]
+    public async Task Simultaneous_clears_answer_204_once_and_409_for_the_rest()
+    {
+        using var team = await TeamPastRoundOne("a");
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Clear("a", "1")));
+
+        Assert.That(responses.Count(r => r.StatusCode == HttpStatusCode.NoContent), Is.EqualTo(1));
+        Assert.That(responses.Count(r => r.StatusCode == HttpStatusCode.Conflict), Is.EqualTo(7));
+        Assert.That(_factory.FeedStore.Appended.OfType<TeamsChanged>().Count(), Is.EqualTo(2));
+    }
 }

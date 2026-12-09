@@ -80,4 +80,16 @@ public class AdminTeamsTests
         Assert.That(view.Waiting, Is.Empty);
         Assert.That(view.Teams, Is.Empty);
     }
+
+    [Test]
+    public void A_team_with_two_gates_passed_before_gates_existed_is_listed_once_for_the_gate_that_blocks_it()
+    {
+        var legacy = Team("a");
+        foreach (var puzzle in PuzzleCatalogue.InRound(1).Concat(PuzzleCatalogue.InRound(2)))
+            legacy.BestCorrect[puzzle.Id] = 136;
+
+        var view = AdminTeams.Build([legacy]);
+
+        Assert.That(view.Waiting, Is.EqualTo(new[] { new WaitingTeam("a", 2, "3.1", null) }));
+    }
 }

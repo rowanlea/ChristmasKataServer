@@ -198,4 +198,49 @@ public class ParticipantTests
         Assert.That(loaded.Gates["1"], Is.EqualTo(new Gate(T0, T0.AddMinutes(2))));
         Assert.That(loaded.IsUnlocked(P("2.1")), Is.True);
     }
+
+    private static Participant LegacyThrough(string lastId)
+    {
+        var p = New();
+        foreach (var puzzle in PuzzleCatalogue.All)
+        {
+            p.BestCorrect[puzzle.Id] = puzzle.Size * (puzzle.Size + 1) / 2;
+            if (puzzle.Id == lastId) break;
+        }
+        return p;
+    }
+
+    [Test]
+    public void A_team_with_two_gates_passed_before_gates_existed_waits_at_the_one_that_blocks_it()
+    {
+        var p = LegacyThrough("2.4");
+
+        Assert.That(p.WaitingAtGate, Is.EqualTo(2));
+        Assert.That(p.IsUnlocked(P("3.1")), Is.False);
+        Assert.That(p.ClearGate(1, T0), Is.False);
+        Assert.That(p.ClearGate(2, T0), Is.True);
+        Assert.That(p.IsUnlocked(P("3.1")), Is.True);
+        Assert.That(p.WaitingAtGate, Is.Null);
+    }
+
+    [Test]
+    public void A_team_part_way_through_a_round_is_not_waiting_at_an_earlier_gate()
+    {
+        var p = LegacyThrough("2.2");
+
+        Assert.That(p.WaitingAtGate, Is.Null);
+        Assert.That(p.IsUnlocked(P("2.3")), Is.True);
+    }
+
+    [Test]
+    public void Scoring_an_earlier_gate_puzzle_again_gives_no_notice_for_a_round_long_passed()
+    {
+        var p = LegacyThrough("2.4");
+
+        var earlier = p.RecordScore(P("1.4"), 136, T0);
+        var blocking = p.RecordScore(P("2.4"), 136, T0);
+
+        Assert.That(earlier.Notice, Is.Null);
+        Assert.That(blocking.Notice, Is.EqualTo(RoundGates.Notice(2)));
+    }
 }

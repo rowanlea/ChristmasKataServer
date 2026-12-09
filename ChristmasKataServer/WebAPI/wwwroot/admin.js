@@ -56,6 +56,7 @@ function showForm(message) {
   timer = null;
   adminKey = null;
   write(null);
+  setStatus(null);
   form.hidden = false;
   signOutEl.hidden = true;
   waitingSection.hidden = true;

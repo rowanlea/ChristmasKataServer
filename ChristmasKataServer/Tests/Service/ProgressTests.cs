@@ -116,4 +116,13 @@ public class ProgressTests
 
     [Test]
     public void A_new_team_has_no_notice() => Assert.That(Progress.Build(Team()).Notice, Is.Null);
+
+    [Test]
+    public void A_team_with_two_gates_passed_before_gates_existed_is_told_about_the_puzzle_it_is_waiting_for()
+    {
+        var progress = Progress.Build(Team([.. RoundOne, ("2.1", 136), ("2.2", 136), ("2.3", 136), ("2.4", 136)]));
+
+        Assert.That(progress.Next, Is.EqualTo("3.1"));
+        Assert.That(progress.Notice, Is.EqualTo(RoundGates.Notice(2)));
+    }
 }

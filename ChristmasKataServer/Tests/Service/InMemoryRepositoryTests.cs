@@ -151,4 +151,14 @@ public class InMemoryRepositoryTests
 
         Assert.That((await repo.GetParticipantBy("team"))!.WaitingAtGate, Is.EqualTo(1));
     }
+
+    [Test]
+    public async Task Simultaneous_clears_have_one_winner()
+    {
+        var repo = await TeamPastRoundOne();
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => repo.ClearGate("team", 1))));
+
+        Assert.That(results.Count(cleared => cleared), Is.EqualTo(1));
+    }
 }

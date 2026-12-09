@@ -63,4 +63,16 @@ public class AdminPageTests
         Assert.That(script, Does.Contain("dataset.keyHeader"));
         Assert.That(script, Does.Not.Contain("innerHTML"));
     }
+
+    [Test]
+    public async Task Admin_page_shows_errors_outside_the_sections_that_start_hidden()
+    {
+        using var factory = new KataApiFactory();
+        using var client = factory.CreateClient();
+
+        var html = await client.GetStringAsync("/admin");
+
+        Assert.That(html.IndexOf("id=\"status\"", StringComparison.Ordinal),
+            Is.InRange(0, html.IndexOf("id=\"key-form\"", StringComparison.Ordinal)));
+    }
 }

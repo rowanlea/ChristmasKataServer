@@ -49,7 +49,7 @@ public record Participant
 
         var key = Key(puzzle.Round);
         if (passes && !Gates.ContainsKey(key)) Gates[key] = new Gate(now, null);
-        var waiting = passes && !IsCleared(puzzle.Round);
+        var waiting = WaitingAtGate == puzzle.Round;
         return new ScoreUpdate(Points.For(best, bulbs), null, waiting ? RoundGates.Notice(puzzle.Round) : null);
     }
 
@@ -61,18 +61,18 @@ public record Participant
         return previous.Round == p.Round || IsCleared(previous.Round);
     }
 
-    /// <summary>The round whose gate puzzle the team has passed and no organiser has cleared.</summary>
+    /// <summary>The round the team has finished whose uncleared gate keeps its next puzzle locked.</summary>
     [JsonIgnore]
     public int? WaitingAtGate
     {
         get
         {
-            foreach (var puzzle in PuzzleCatalogue.All)
-            {
-                if (!RoundGates.IsGate(puzzle) || IsCleared(puzzle.Round)) continue;
-                if (Points.Passes(BestCorrect.GetValueOrDefault(puzzle.Id), BulbCount(puzzle))) return puzzle.Round;
-            }
-            return null;
+            // Only the gate in front of the team's next puzzle holds it up. A team stored before
+            // gates were recorded may have earlier gates with no entry; those block nothing.
+            var next = PuzzleCatalogue.All.FirstOrDefault(p =>
+                !Points.Passes(BestCorrect.GetValueOrDefault(p.Id), BulbCount(p)));
+            if (next is null || PuzzleCatalogue.Previous(next) is not { } previous) return null;
+            return previous.Round != next.Round && !IsCleared(previous.Round) ? previous.Round : null;
         }
     }
 
